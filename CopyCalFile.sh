@@ -1,27 +1,20 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
 
-
-set -e
-
-
-PROJECT_ROOT=$(cd "$(dirname "$0")" && pwd)
-SRC_DIR="$PROJECT_ROOT/CalFile"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC_DIR="${PROJECT_ROOT}/CalFile"
 DST_DIR="/bin/CalFile"
 
-echo "==============================================="
-echo "  Copying calibration files from $SRC_DIR to $DST_DIR"
-echo "==============================================="
-
-if [ ! -d "$SRC_DIR" ]; then
-    echo "Source directory $SRC_DIR does not exist!"
+shopt -s nullglob
+FILES=("${SRC_DIR}"/*.txt)
+if (( ${#FILES[@]} == 0 )); then
+    printf 'No calibration .txt files were found in %s\n' "${SRC_DIR}" >&2
     exit 1
 fi
 
-sudo mkdir -p "$DST_DIR"
+sudo install -d -m 0755 "${DST_DIR}"
+for file in "${FILES[@]}"; do
+    sudo install -m 0644 "${file}" "${DST_DIR}/$(basename "${file}")"
+done
 
-sudo cp -u "$SRC_DIR"/*.txt "$DST_DIR/"
-
-sudo chmod 777 "$DST_DIR"/*.txt
-
-echo "==============================================="
-echo "  Done. All calibration files copied to $DST_DIR"
-echo "==============================================="
+printf 'Installed %d calibration file(s) into %s\n' "${#FILES[@]}" "${DST_DIR}"

@@ -2,6 +2,7 @@
 #define INCLUDED_HTRA_DEVICE_SOURCE_H
 
 #include <gnuradio/sync_block.h>
+#include <htra_device/api.h>
 
 namespace gr {
 namespace htra_device {
@@ -22,7 +23,7 @@ enum class DecimationFactor {
     DECIM_4096 = 4096,
 };
 
-class htra_source : virtual public gr::sync_block
+class HTRA_DEVICE_API htra_source : virtual public gr::sync_block
 {
 public:
     typedef std::shared_ptr<htra_source> sptr;
