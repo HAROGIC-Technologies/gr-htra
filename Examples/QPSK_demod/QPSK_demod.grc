@@ -96,7 +96,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [680, 28.0]
+    coordinate: [671, 25]
     rotation: 0
     state: true
 - name: samp_rate
@@ -108,10 +108,10 @@ blocks:
     min_len: '200'
     orient: QtCore.Qt.Horizontal
     rangeType: float
-    start: '976562'
+    start: '110000000'
     step: '1'
-    stop: '62500000'
-    value: '7812500'
+    stop: '130000000'
+    value: '125000000'
     widget: counter_slider
   states:
     bus_sink: false
@@ -136,7 +136,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: 1e6
+    value: '250000'
   states:
     bus_sink: false
     bus_source: false
@@ -183,7 +183,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [648, 428.0]
+    coordinate: [777, 416]
     rotation: 0
     state: enabled
 - name: blocks_complex_to_float_0
@@ -199,7 +199,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [352, 192.0]
+    coordinate: [306, 180]
     rotation: 0
     state: enabled
 - name: digital_costas_loop_cc_0_0
@@ -230,12 +230,12 @@ blocks:
     minoutbuf: '0'
     order: '4'
     use_snr: 'False'
-    w: '0.00628'
+    w: '0.0008'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1136, 256.0]
+    coordinate: [1393, 372]
     rotation: 0
     state: enabled
 - name: digital_symbol_sync_xx_0_0
@@ -289,7 +289,30 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [816, 396.0]
+    coordinate: [969, 384]
+    rotation: 0
+    state: enabled
+- name: htra_source_0
+  id: htra_source
+  parameters:
+    affinity: ''
+    alias: ''
+    center_freq: center_freq
+    comment: ''
+    data_format: Complex16bit
+    decim_factor: DECIM_64
+    device_ip: 192.168.1.100
+    device_num: '0'
+    device_type: USB
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    ref_level: reference_level
+    sample_rate: samp_rate
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [22, 271]
     rotation: 0
     state: enabled
 - name: htra_source_0_0
@@ -404,7 +427,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1376, 236.0]
+    coordinate: [1685, 362]
     rotation: 0
     state: enabled
 - name: qtgui_const_sink_x_0_0
@@ -703,9 +726,9 @@ blocks:
     alpha8: '1.0'
     alpha9: '1.0'
     autoscale: 'False'
-    average: '0.05'
+    average: '1.0'
     axislabels: 'True'
-    bw: samp_rate
+    bw: samp_rate/decimate_factor
     color1: '"blue"'
     color10: '"dark blue"'
     color2: '"red"'
@@ -719,7 +742,7 @@ blocks:
     comment: ''
     ctrlpanel: 'False'
     fc: center_freq
-    fftsize: '2048'
+    fftsize: '512'
     freqhalf: 'True'
     grid: 'False'
     gui_hint: 1,0,1,2
@@ -739,7 +762,7 @@ blocks:
     minoutbuf: '0'
     name: Spectrum
     nconnections: '1'
-    norm_window: 'True'
+    norm_window: 'False'
     showports: 'False'
     tr_chan: '0'
     tr_level: '0.0'
@@ -765,7 +788,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [352, 276.0]
+    coordinate: [293, 295]
     rotation: 0
     state: enabled
 - name: qtgui_freq_sink_x_0_0
@@ -943,7 +966,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [616, 180.0]
+    coordinate: [550, 180]
     rotation: 0
     state: enabled
 - name: rational_resampler_xxx_0_0
@@ -972,9 +995,9 @@ blocks:
     affinity: ''
     alias: ''
     comment: ''
-    decim: '125'
+    decim: samp_rate
     fbw: '0.4'
-    interp: '64'
+    interp: 4*symbol_rate*decimate_factor
     maxoutbuf: '0'
     minoutbuf: '0'
     taps: '[]'
@@ -983,7 +1006,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [240, 436.0]
+    coordinate: [284, 427]
     rotation: 0
     state: enabled
 - name: root_raised_cosine_filter_0_0
@@ -1021,60 +1044,17 @@ blocks:
     interp: '1'
     maxoutbuf: '0'
     minoutbuf: '0'
-    ntaps: 11*sps
-    samp_rate: symbol_rate*sps
+    ntaps: 11*sps*3
+    samp_rate: symbol_rate*4
     sym_rate: symbol_rate
     type: fir_filter_ccf
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [424, 420.0]
+    coordinate: [529, 408]
     rotation: 0
     state: enabled
-- name: soapy_custom_source_0
-  id: soapy_custom_source
-  parameters:
-    affinity: ''
-    agc0: 'False'
-    agc1: 'False'
-    alias: ''
-    antenna0: ANT
-    antenna1: ''
-    bandwidth0: '0'
-    bandwidth1: '0'
-    center_freq0: center_freq
-    center_freq1: '0'
-    comment: ''
-    dc_offset0: '0'
-    dc_offset1: '0'
-    dc_removal0: 'False'
-    dc_removal1: 'True'
-    dev_args: ''
-    driver: harogic
-    freq_correction0: '0'
-    freq_correction1: '0'
-    gain0: '10'
-    gain1: '0'
-    iq_balance0: '0'
-    iq_balance1: '0'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    nchan: '1'
-    samp_rate: samp_rate
-    settings0: ''
-    settings1: ''
-    stream_args: ''
-    tune_args0: ''
-    tune_args1: ''
-    type: fc32
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [64, 252.0]
-    rotation: 0
-    state: true
 
 connections:
 - [analog_agc2_xx_0_0, '0', digital_symbol_sync_xx_0_0, '0']
@@ -1087,15 +1067,16 @@ connections:
 - [digital_symbol_sync_xx_0_0, '0', digital_costas_loop_cc_0_0, '0']
 - [digital_symbol_sync_xx_0_0, '0', qtgui_const_sink_x_0_0_0_0_0, '0']
 - [digital_symbol_sync_xx_0_1_0_0, '0', digital_costas_loop_cc_0_0_0, '0']
+- [htra_source_0, '0', blocks_complex_to_float_0, '0']
+- [htra_source_0, '0', qtgui_freq_sink_x_0, '0']
+- [htra_source_0, '0', rational_resampler_xxx_0_0_1, '0']
 - [htra_source_0_0, '0', qtgui_freq_sink_x_0_0, '0']
 - [htra_source_0_0, '0', rational_resampler_xxx_0_0, '0']
 - [rational_resampler_xxx_0_0, '0', root_raised_cosine_filter_0_0, '0']
 - [rational_resampler_xxx_0_0_1, '0', root_raised_cosine_filter_0_0_1, '0']
 - [root_raised_cosine_filter_0_0, '0', analog_agc2_xx_0_0, '0']
 - [root_raised_cosine_filter_0_0_1, '0', analog_agc2_xx_0_0_1_0, '0']
-- [soapy_custom_source_0, '0', blocks_complex_to_float_0, '0']
-- [soapy_custom_source_0, '0', qtgui_freq_sink_x_0, '0']
-- [soapy_custom_source_0, '0', rational_resampler_xxx_0_0_1, '0']
 
 metadata:
   file_format: 1
+  grc_version: 3.10.7.0

@@ -28,7 +28,7 @@ options:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [152, 20.0]
+    coordinate: [482, 38]
     rotation: 0
     state: enabled
 
@@ -51,7 +51,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [512, 28.0]
+    coordinate: [810, 38]
     rotation: 0
     state: true
 - name: fs
@@ -63,7 +63,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1000, 44.0]
+    coordinate: [1218, 38]
     rotation: 0
     state: enabled
 - name: reference_level
@@ -78,13 +78,13 @@ blocks:
     start: '-100'
     step: '1'
     stop: '23'
-    value: '-50'
+    value: '-80'
     widget: counter_slider
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [840, 36.0]
+    coordinate: [1082, 38]
     rotation: 0
     state: true
 - name: samp_rate
@@ -96,16 +96,16 @@ blocks:
     min_len: '200'
     orient: QtCore.Qt.Horizontal
     rangeType: float
-    start: '976562'
+    start: '110000000'
     step: '1'
-    stop: '62500000'
-    value: '3906250'
+    stop: '130000000'
+    value: '125000000'
     widget: counter_slider
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [680, 36.0]
+    coordinate: [954, 38]
     rotation: 0
     state: true
 - name: threshold
@@ -115,12 +115,12 @@ blocks:
     gui_hint: 0,1,1,1
     label: Detection Threshold
     type: real
-    value: 1e-8
+    value: 1e-9
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [336, 20.0]
+    coordinate: [650, 38]
     rotation: 0
     state: enabled
 - name: adsb_decoder_0_0
@@ -138,7 +138,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [952, 268.0]
+    coordinate: [1234, 346]
     rotation: 0
     state: enabled
 - name: adsb_demod_0_0
@@ -154,7 +154,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [848, 392.0]
+    coordinate: [933, 430]
     rotation: 0
     state: enabled
 - name: adsb_framer_1_0
@@ -171,7 +171,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [656, 332.0]
+    coordinate: [687, 434]
     rotation: 0
     state: enabled
 - name: analog_const_source_x_0_0
@@ -188,7 +188,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [856, 500.0]
+    coordinate: [934, 537]
     rotation: 0
     state: enabled
 - name: blocks_complex_to_mag_squared_0_0
@@ -204,9 +204,32 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [488, 272.0]
+    coordinate: [463, 358]
     rotation: 0
     state: enabled
+- name: htra_source_0
+  id: htra_source
+  parameters:
+    affinity: ''
+    alias: ''
+    center_freq: center_freq
+    comment: ''
+    data_format: Complex16bit
+    decim_factor: DECIM_32
+    device_ip: 192.168.1.100
+    device_num: '0'
+    device_type: USB
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    ref_level: reference_level
+    sample_rate: samp_rate
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [7, 306]
+    rotation: 0
+    state: true
 - name: qtgui_time_sink_x_0_0
   id: qtgui_time_sink_x
   parameters:
@@ -222,7 +245,7 @@ blocks:
     alpha7: '1.0'
     alpha8: '1.0'
     alpha9: '1.0'
-    autoscale: 'False'
+    autoscale: 'True'
     axislabels: 'True'
     color1: blue
     color10: dark blue
@@ -262,8 +285,8 @@ blocks:
     marker9: '-1'
     name: '""'
     nconnections: '2'
-    size: '300'
-    srate: fs
+    size: int(fs*150e-6)
+    srate: int(fs)
     stemplot: 'False'
     style1: '1'
     style10: '1'
@@ -282,7 +305,7 @@ blocks:
     tr_slope: qtgui.TRIG_SLOPE_POS
     tr_tag: '"burst"'
     type: float
-    update_time: '0.2'
+    update_time: 1.0/100.0
     width1: '1'
     width10: '1'
     width2: '1'
@@ -294,14 +317,14 @@ blocks:
     width8: '1'
     width9: '1'
     ylabel: Amplitude
-    ymax: 2e-8
+    ymax: '1'
     ymin: '0'
     yunit: '""'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1112, 468.0]
+    coordinate: [1235, 494]
     rotation: 0
     state: enabled
 - name: qtgui_time_sink_x_0_0_0
@@ -398,9 +421,9 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [664, 180.0]
+    coordinate: [687, 250]
     rotation: 0
-    state: disabled
+    state: enabled
 - name: rational_resampler_xxx_0
   id: rational_resampler_xxx
   parameters:
@@ -418,50 +441,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [304, 244.0]
-    rotation: 0
-    state: true
-- name: soapy_custom_source_0
-  id: soapy_custom_source
-  parameters:
-    affinity: ''
-    agc0: 'False'
-    agc1: 'False'
-    alias: ''
-    antenna0: ANT
-    antenna1: ''
-    bandwidth0: '3000000'
-    bandwidth1: '0'
-    center_freq0: center_freq
-    center_freq1: '0'
-    comment: ''
-    dc_offset0: '0'
-    dc_offset1: '0'
-    dc_removal0: 'False'
-    dc_removal1: 'True'
-    dev_args: ''
-    driver: harogic
-    freq_correction0: '0'
-    freq_correction1: '0'
-    gain0: '40'
-    gain1: '0'
-    iq_balance0: '0'
-    iq_balance1: '0'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    nchan: '1'
-    samp_rate: samp_rate
-    settings0: ''
-    settings1: ''
-    stream_args: ''
-    tune_args0: ''
-    tune_args1: ''
-    type: fc32
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [80, 252.0]
+    coordinate: [255, 330]
     rotation: 0
     state: true
 - name: zeromq_pub_msg_sink_0_0
@@ -477,7 +457,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1112, 164.0]
+    coordinate: [1579, 338]
     rotation: 0
     state: enabled
 
@@ -489,8 +469,9 @@ connections:
 - [analog_const_source_x_0_0, '0', qtgui_time_sink_x_0_0, '1']
 - [blocks_complex_to_mag_squared_0_0, '0', adsb_framer_1_0, '0']
 - [blocks_complex_to_mag_squared_0_0, '0', qtgui_time_sink_x_0_0_0, '0']
+- [htra_source_0, '0', rational_resampler_xxx_0, '0']
 - [rational_resampler_xxx_0, '0', blocks_complex_to_mag_squared_0_0, '0']
-- [soapy_custom_source_0, '0', rational_resampler_xxx_0, '0']
 
 metadata:
   file_format: 1
+  grc_version: 3.10.7.0
