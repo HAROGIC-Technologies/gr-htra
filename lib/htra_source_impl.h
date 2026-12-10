@@ -37,6 +37,7 @@ private:
     std::mutex d_buffer_mutex;                   // Mutex for protecting the buffer
     std::condition_variable d_buffer_cv;         // Condition variable for buffer signaling
     std::atomic<bool> d_resyncing;               // Indicates if resynchronization is in progress
+    uint64_t d_config_gen = 0;                   // Bumped on every resync/retune; guarded by d_buffer_mutex
     std::atomic<bool> d_rx_thread_running;       // Flag for acquisition thread status
     std::thread d_rx_thread;                     // Data acquisition thread
 

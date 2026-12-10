@@ -130,6 +130,7 @@ void htra_source_impl::set_sample_rate(double rate)
     {
         std::lock_guard<std::mutex> lock(d_buffer_mutex);
         d_resyncing = true;
+        d_config_gen++;
         d_valid_data_count = 0;
         d_read_index = 0;
         d_write_index = 0;
@@ -158,6 +159,7 @@ void htra_source_impl::set_center_freq(double freq)
     {
         std::lock_guard<std::mutex> lock(d_buffer_mutex);
         d_resyncing = true;
+        d_config_gen++;
         d_valid_data_count = 0;
         d_read_index = 0;
         d_write_index = 0;
@@ -185,6 +187,7 @@ void htra_source_impl::set_ref_level(float level)
     {
         std::lock_guard<std::mutex> lock(d_buffer_mutex);
         d_resyncing = true;
+        d_config_gen++;
         d_valid_data_count = 0;
         d_read_index = 0;
         d_write_index = 0;
@@ -212,6 +215,7 @@ void htra_source_impl::set_decim_factor(DecimationFactor decim)
     {
         std::lock_guard<std::mutex> lock(d_buffer_mutex);
         d_resyncing = true;
+        d_config_gen++;
         d_valid_data_count = 0;
         d_read_index = 0;
         d_write_index = 0;
@@ -289,7 +293,7 @@ void htra_source_impl::_rx_thread()
     int Status = 0;
     bool flag=true;
     while (d_rx_thread_running) {
-    
+        uint64_t batch_gen;
     	{
             std::unique_lock<std::mutex> lock(d_buffer_mutex);
             d_buffer_cv.wait(lock, [this]() {
@@ -298,7 +302,15 @@ void htra_source_impl::_rx_thread()
 
             if (!d_rx_thread_running)
                 break;
+            // Remember which configuration this batch belongs to. If a retune or a
+            // resync happens while we are fetching, the batch is stale and is dropped.
+            batch_gen = d_config_gen;
         }
+
+        // Start every batch empty and append only packets that were actually received,
+        // so a failed or skipped read can't leave zeros or the previous batch's samples
+        // in the output.
+        buffer.clear();
 
         for(int t = 0 ; t < BLOCKS_PER_FETCH && d_rx_thread_running ; t++){
             {
@@ -336,7 +348,8 @@ void htra_source_impl::_rx_thread()
 	    	// Both write and read positions start from the beginning.
                 {
                     std::lock_guard<std::mutex> lock(d_buffer_mutex);
-                    d_resyncing = true;  
+                    d_resyncing = true;
+                    d_config_gen++;
                     d_valid_data_count = 0;
                     d_read_index = 0;
                     d_write_index = 0;
@@ -374,12 +387,8 @@ void htra_source_impl::_rx_thread()
             size_t packetSamples = d_iq_stream.IQS_StreamInfo.PacketSamples; 
             if (packetSamples == 0) continue;
             
-            if (t == 0) {
-                buffer.clear();
-                buffer.resize(packetSamples * BLOCKS_PER_FETCH);
-            }
-
-            size_t base_idx = t * packetSamples;
+            const size_t base_idx = buffer.size();
+            buffer.resize(base_idx + packetSamples);
 
             switch (d_iq_stream.IQS_Profile.DataFormat) {
                 case Complex8bit: {
@@ -408,6 +417,7 @@ void htra_source_impl::_rx_thread()
                 }
                 default:
                     std::cerr << "Unsupported IQ format: " << d_iq_stream.IQS_Profile.DataFormat << std::endl;
+                    buffer.resize(base_idx);
                     continue;
             }
         }
@@ -418,7 +428,8 @@ void htra_source_impl::_rx_thread()
 
         {
             std::lock_guard<std::mutex> lock(d_buffer_mutex);
-            
+            if (d_resyncing || d_config_gen != batch_gen) continue;  // stale batch
+
 	    // When the ring buffer is full, reset read and write indices to restart from the beginning.
             if (d_valid_data_count + actual_filled > d_ring_buffer.size()) {
                 std::cerr << "T";
