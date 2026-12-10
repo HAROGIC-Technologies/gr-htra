@@ -87,6 +87,7 @@ htra_source_impl::htra_source_impl(const std::string& device_type,int device_num
     : gr::sync_block("htra_source",
           gr::io_signature::make(0, 0, 0),
           gr::io_signature::make(1, 1, sizeof(gr_complex))),
+      d_device(nullptr),
       d_center_freq(center_freq),
       d_sample_rate(sample_rate),
       d_decim_factor(decim_factor),
@@ -96,7 +97,9 @@ htra_source_impl::htra_source_impl(const std::string& device_type,int device_num
       d_read_index(0),
       d_write_index(0),
       d_resyncing(false),
-      d_device_num(device_num)
+      d_device_num(device_num),
+      d_boot_profile(),  // value-initialise: Device_Open reads the whole struct, and only
+      d_boot_info()      // some fields are set below
 {
     //Initialize Device
     d_boot_profile.DevicePowerSupply = USBPortAndPowerPort; 
