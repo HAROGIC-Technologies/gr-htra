@@ -15,7 +15,8 @@ class htra_source_impl : public htra_source
 {
 private:
     void* d_device;                          
-    float d_center_freq, d_sample_rate, d_ref_level;
+    double d_center_freq, d_sample_rate;
+    float d_ref_level;
     int d_device_num;
     BootProfile_TypeDef d_boot_profile;
     BootInfo_TypeDef d_boot_info;
@@ -42,11 +43,11 @@ private:
     void _rx_thread();
 
 public:
-    htra_source_impl(const std::string& device_type,int device_num,const std::string& device_ip,float center_freq,float sample_rate, DecimationFactor decim, float ref_level,const std::string& data_format);
+    htra_source_impl(const std::string& device_type,int device_num,const std::string& device_ip,double center_freq,double sample_rate, DecimationFactor decim, float ref_level,const std::string& data_format);
     ~htra_source_impl();
     
-    void set_sample_rate(float rate) override;
-    void set_center_freq(float freq) override;
+    void set_sample_rate(double rate) override;
+    void set_center_freq(double freq) override;
     void set_ref_level(float level) override;
     void set_decim_factor(DecimationFactor decim) override;
 

@@ -28,13 +28,13 @@ static inline std::string strip_surrounding_quotes(const std::string &s) {
 }
 
 htra_source::sptr htra_source::make(
-    const std::string& device_type,int device_num,const std::string& device_ip,float center_freq,float sample_rate, DecimationFactor decim_factor, float ref_level,const std::string& data_format)
+    const std::string& device_type,int device_num,const std::string& device_ip,double center_freq,double sample_rate, DecimationFactor decim_factor, float ref_level,const std::string& data_format)
 {
     return gnuradio::make_block_sptr<htra_source_impl>(
         device_type, device_num, device_ip, center_freq, sample_rate, decim_factor, ref_level, data_format);
 }
 
-htra_source_impl::htra_source_impl(const std::string& device_type,int device_num,const std::string& device_ip,float center_freq,float sample_rate, DecimationFactor decim_factor, float ref_level,const std::string& data_format)
+htra_source_impl::htra_source_impl(const std::string& device_type,int device_num,const std::string& device_ip,double center_freq,double sample_rate, DecimationFactor decim_factor, float ref_level,const std::string& data_format)
     : gr::sync_block("htra_source",
           gr::io_signature::make(0, 0, 0),
           gr::io_signature::make(1, 1, sizeof(gr_complex))),
@@ -123,7 +123,7 @@ htra_source_impl::htra_source_impl(const std::string& device_type,int device_num
 }
 
 //Reconfig
-void htra_source_impl::set_sample_rate(float rate)
+void htra_source_impl::set_sample_rate(double rate)
 {
     {
         std::lock_guard<std::mutex> lock(d_buffer_mutex);
@@ -151,7 +151,7 @@ void htra_source_impl::set_sample_rate(float rate)
 }
 
 
-void htra_source_impl::set_center_freq(float freq)
+void htra_source_impl::set_center_freq(double freq)
 {
     {
         std::lock_guard<std::mutex> lock(d_buffer_mutex);
