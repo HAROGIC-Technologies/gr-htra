@@ -7,6 +7,7 @@
 #include <thread>
 #include <mutex>
 #include <condition_variable>
+#include <atomic>
 
 namespace gr {
 namespace htra_device {
@@ -36,7 +37,7 @@ private:
     std::mutex d_buffer_mutex;                   // Mutex for protecting the buffer
     std::condition_variable d_buffer_cv;         // Condition variable for buffer signaling
     std::atomic<bool> d_resyncing;               // Indicates if resynchronization is in progress
-    bool d_rx_thread_running;                    // Flag for acquisition thread status
+    std::atomic<bool> d_rx_thread_running;       // Flag for acquisition thread status
     std::thread d_rx_thread;                     // Data acquisition thread
 
     // Data acquisition thread routine
@@ -56,6 +57,11 @@ public:
 
     // Stop the data acquisition stream
     int deactivateStream() override;
+
+    // GNU Radio calls stop() after work() has returned, and start() when the flowgraph
+    // (re)starts. Use them to stop and restart the acquisition thread.
+    bool start() override;
+    bool stop() override;
     
     // Read data from buffer and forward to output
     int work(int noutput_items, 

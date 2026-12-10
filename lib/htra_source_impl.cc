@@ -1,5 +1,7 @@
 
 #include "htra_source_impl.h"
+#include <boost/thread/thread.hpp>
+#include <chrono>
 #include <gnuradio/io_signature.h>
 #include <iostream>
 #include <cstring>
@@ -236,17 +238,26 @@ void htra_source_impl::set_decim_factor(DecimationFactor decim)
 
 htra_source_impl::~htra_source_impl()
 {
-    if (d_rx_thread_running) {
-        d_rx_thread_running = false;
-        d_buffer_cv.notify_all();
-        d_rx_thread.join(); 
-    }
+    deactivateStream();
     Device_Close(&d_device); 
+}
+
+bool htra_source_impl::start()
+{
+    activateStream();
+    return true;
+}
+
+bool htra_source_impl::stop()
+{
+    deactivateStream();
+    return true;
 }
 
 int htra_source_impl::activateStream()
 {
     if (d_rx_thread_running) return 0;  // Do not start if already running
+    if (d_rx_thread.joinable()) d_rx_thread.join();  // a previous thread that has exited
     d_rx_thread_running = true;
     d_rx_thread = std::thread(&htra_source_impl::_rx_thread, this);
     return 0;
@@ -255,9 +266,14 @@ int htra_source_impl::activateStream()
 // Stop data acquisition stream
 int htra_source_impl::deactivateStream()
 {
-    if (!d_rx_thread_running) return 0; 
-    d_rx_thread_running = false;
+    {
+        // Clear the flag under the mutex so a waiter can't miss the wake-up.
+        std::lock_guard<std::mutex> lock(d_buffer_mutex);
+        d_rx_thread_running = false;
+    }
     d_buffer_cv.notify_all(); 
+    // Join even if the thread already cleared the flag itself, so a finished thread
+    // is never left joinable (destroying a joinable std::thread calls std::terminate).
     if (d_rx_thread.joinable()) {
         d_rx_thread.join(); 
     }
@@ -435,7 +451,14 @@ int htra_source_impl::work(int noutput_items,
     gr_complex* out = (gr_complex*) output_items[0];
     // Wait for available data in the buffer before forwarding it to downstream processing modules.
     std::unique_lock<std::mutex> lock(d_buffer_mutex);
-    d_buffer_cv.wait(lock, [this, noutput_items]() {return (!d_resyncing && d_valid_data_count >= noutput_items) || !d_rx_thread_running;});
+    // Wake up regularly so the scheduler can interrupt this thread on stop(). A plain
+    // wait() would block forever if the device stops delivering data, and
+    // top_block::stop()/wait() would never return.
+    while (!d_buffer_cv.wait_for(lock, std::chrono::milliseconds(100), [this, noutput_items]() {
+               return (!d_resyncing && d_valid_data_count >= (size_t)noutput_items) || !d_rx_thread_running;
+           })) {
+        boost::this_thread::interruption_point();
+    }
 
    
     if (!d_rx_thread_running && d_valid_data_count < noutput_items) {
