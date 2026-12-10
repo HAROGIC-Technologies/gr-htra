@@ -2,6 +2,7 @@
 #include "htra_source_impl.h"
 #include <boost/thread/thread.hpp>
 #include <chrono>
+#include <functional>
 #include <gnuradio/io_signature.h>
 #include <iostream>
 #include <cstring>
@@ -125,7 +126,9 @@ htra_source_impl::htra_source_impl(const std::string& device_type,int device_num
 }
 
 //Reconfig
-void htra_source_impl::set_sample_rate(double rate)
+// Apply a settings change: stop the RX thread from producing, reconfigure the device
+// with the RX thread locked out of the API, then let streaming resume.
+void htra_source_impl::reconfigure(const char* what, const std::function<void()>& apply)
 {
     {
         std::lock_guard<std::mutex> lock(d_buffer_mutex);
@@ -134,17 +137,20 @@ void htra_source_impl::set_sample_rate(double rate)
         d_valid_data_count = 0;
         d_read_index = 0;
         d_write_index = 0;
-        d_buffer_cv.notify_all();
     }
+    d_buffer_cv.notify_all();
 
-
-    d_sample_rate = rate;
-    IQS_ProfileIn.NativeIQSampleRate_SPS = d_sample_rate;
-
-    int status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
-    std::cerr << "[Native Sampling Rate] Reconfig status: " << status << std::endl;
-    std::cerr << "Native Sampling Rate: " << d_profile_out.NativeIQSampleRate_SPS << std::endl;
-    IQS_BusTriggerStart(&d_device);
+    {
+        std::lock_guard<std::mutex> device_lock(d_device_mutex);
+        apply();
+        int status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
+        std::cerr << "[" << what << "] Reconfig status: " << status
+                  << " CenterFreq_Hz: " << d_profile_out.CenterFreq_Hz
+                  << " NativeIQSampleRate_SPS: " << d_profile_out.NativeIQSampleRate_SPS
+                  << " DecimateFactor: " << d_profile_out.DecimateFactor
+                  << " RefLevel_dBm: " << d_profile_out.RefLevel_dBm << std::endl;
+        IQS_BusTriggerStart(&d_device);
+    }
 
     {
         std::lock_guard<std::mutex> lock(d_buffer_mutex);
@@ -153,92 +159,37 @@ void htra_source_impl::set_sample_rate(double rate)
     d_buffer_cv.notify_all();
 }
 
+void htra_source_impl::set_sample_rate(double rate)
+{
+    reconfigure("Native Sampling Rate", [&]() {
+        d_sample_rate = rate;
+        IQS_ProfileIn.NativeIQSampleRate_SPS = d_sample_rate;
+    });
+}
 
 void htra_source_impl::set_center_freq(double freq)
 {
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = true;
-        d_config_gen++;
-        d_valid_data_count = 0;
-        d_read_index = 0;
-        d_write_index = 0;
-        d_buffer_cv.notify_all();
-    }
-
-    d_center_freq = freq;
-    IQS_ProfileIn.CenterFreq_Hz = d_center_freq;
-
-    int status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
-    std::cerr << "[CenterFreq] Reconfig status: " << status << std::endl;
-    std::cerr << "d_profile_out.CenterFreq_Hz: " << d_profile_out.CenterFreq_Hz << std::endl;
-    IQS_BusTriggerStart(&d_device);
-
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = false;
-    }
-    d_buffer_cv.notify_all();
+    reconfigure("CenterFreq", [&]() {
+        d_center_freq = freq;
+        IQS_ProfileIn.CenterFreq_Hz = d_center_freq;
+    });
 }
-
 
 void htra_source_impl::set_ref_level(float level)
 {
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = true;
-        d_config_gen++;
-        d_valid_data_count = 0;
-        d_read_index = 0;
-        d_write_index = 0;
-        d_buffer_cv.notify_all();
-    }
-
-    d_ref_level = level;
-    IQS_ProfileIn.RefLevel_dBm = d_ref_level;
-
-    int status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
-    std::cerr << "[RefLevel] Reconfig status: " << status << std::endl;
-    std::cerr << "d_profile_out.RefLevel_dBm: " << d_profile_out.RefLevel_dBm << std::endl;
-    status=IQS_BusTriggerStart(&d_device);
-
-
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = false;
-    }
-    d_buffer_cv.notify_all();
+    reconfigure("RefLevel", [&]() {
+        d_ref_level = level;
+        IQS_ProfileIn.RefLevel_dBm = d_ref_level;
+    });
 }
 
 void htra_source_impl::set_decim_factor(DecimationFactor decim)
 {
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = true;
-        d_config_gen++;
-        d_valid_data_count = 0;
-        d_read_index = 0;
-        d_write_index = 0;
-        d_buffer_cv.notify_all();
-    }
-
-    d_decim_factor = decim;
-    IQS_ProfileIn.DecimateFactor = static_cast<int>(d_decim_factor);
-
-    int status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
-    std::cerr << "[DecimateFactor] Reconfig status: " << status << std::endl;
-    std::cerr << "d_profile_out.DecimateFactor: " << d_profile_out.DecimateFactor << std::endl;
-    IQS_BusTriggerStart(&d_device);
-
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = false;
-    }
-    d_buffer_cv.notify_all();
+    reconfigure("DecimateFactor", [&]() {
+        d_decim_factor = decim;
+        IQS_ProfileIn.DecimateFactor = static_cast<int>(d_decim_factor);
+    });
 }
-
-
-
 
 htra_source_impl::~htra_source_impl()
 {
@@ -318,6 +269,10 @@ void htra_source_impl::_rx_thread()
         	if (d_resyncing) break; 
     	    }
         
+            // Hold the device for this read, any recovery, and the copy-out of the packet
+            // (AlternIQStream points into the API's buffer). Released at the end of the
+            // iteration; setters raise d_resyncing first, so this loop yields to them.
+            std::unique_lock<std::mutex> device_lock(d_device_mutex);
             Status = IQS_GetIQStream_PM1(&d_device, &d_iq_stream); // Acquire data from device
             if(flag){
             	std::cerr << "d_iq_stream.IQS_ScaleToV: " << d_iq_stream.IQS_ScaleToV << std::endl;

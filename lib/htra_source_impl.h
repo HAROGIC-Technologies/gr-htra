@@ -8,6 +8,7 @@
 #include <mutex>
 #include <condition_variable>
 #include <atomic>
+#include <functional>
 
 namespace gr {
 namespace htra_device {
@@ -35,6 +36,7 @@ private:
 
     // Thread synchronization primitives
     std::mutex d_buffer_mutex;                   // Mutex for protecting the buffer
+    std::mutex d_device_mutex;                   // Serialises all API calls on d_device (and IQS_ProfileIn)
     std::condition_variable d_buffer_cv;         // Condition variable for buffer signaling
     std::atomic<bool> d_resyncing;               // Indicates if resynchronization is in progress
     uint64_t d_config_gen = 0;                   // Bumped on every resync/retune; guarded by d_buffer_mutex
@@ -43,6 +45,9 @@ private:
 
     // Data acquisition thread routine
     void _rx_thread();
+
+    // Reconfigure the device after apply() has updated IQS_ProfileIn
+    void reconfigure(const char* what, const std::function<void()>& apply);
 
 public:
     htra_source_impl(const std::string& device_type,int device_num,const std::string& device_ip,double center_freq,double sample_rate, DecimationFactor decim, float ref_level,const std::string& data_format);
