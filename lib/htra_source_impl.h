@@ -45,6 +45,7 @@ private:
 
     // Data acquisition thread routine
     void _rx_thread();
+    void rx_fatal(const char* what, int status);
 
     // Reconfigure the device after apply() has updated IQS_ProfileIn
     void reconfigure(const char* what, const std::function<void()>& apply);
