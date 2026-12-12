@@ -1,5 +1,8 @@
 
 #include "htra_source_impl.h"
+#include <boost/thread/thread.hpp>
+#include <chrono>
+#include <functional>
 #include <gnuradio/io_signature.h>
 #include <iostream>
 #include <cstring>
@@ -17,6 +20,52 @@ static inline std::string trim(const std::string &s) {
 }
 
 // helper: strip surrounding single or double quotes if present
+// HTRA API status codes: 0 is success, APIRETVAL_WARNING_* mean the call still did its
+// job, APIRETVAL_ERROR_* (and the 10000+ network/socket codes) mean it failed. Codes this
+// header doesn't know (newer libraries add warnings) are treated as warnings so a device
+// that works keeps working.
+static bool htra_is_error(int status)
+{
+    if (status >= 10000) return true;
+    switch (status) {
+    case APIRETVAL_ERROR_BusOpenFailed:
+    case APIRETVAL_ERROR_RFACalFileIsMissing:
+    case APIRETVAL_ERROR_IFACalFileIsMissing:
+    case APIRETVAL_ERROR_DeviceConfigFileIsMissing:
+    case APIRETVAL_ERROR_DeviceSpecFileIsMissing:
+    case APIRETVAL_ERROR_UpdateStrategyFailed:
+    case APIRETVAL_ERROR_BusError:
+    case APIRETVAL_ERROR_BusDataError:
+    case APIRETVAL_ERROR_BusDownLoad:
+    case APIRETVAL_ERROR_ExecuteUpdateError:
+    case APIRETVAL_ERROR_FirmwareEraseError:
+    case APIRETVAL_ERROR_FirmwareDownloadError:
+    case APIRETVAL_ERROR_UpdateExitError:
+    case APIRETVAL_ERROR_SysPowerMode_ParamOutRange:
+    case APIRETVAL_ERROR_SysPowerMode_UpdateFailed:
+    case APIRETVAL_ERROR_IQCalFileIsMissing:
+    case APIRETVAL_ERROR_QueryResultsIncorrect:
+    case APIRETVAL_ERROR_ADCState:
+    case APIRETVAL_ERROR_Options_Missing:
+    case APIRETVAL_ERROR_CableLossFileIsMissing:
+    case APIRETVAL_ERROR_ParamOutRange:
+    case APIRETVAL_ERROR_FunctionInternalError:
+    case APIRETVAL_ERROR_DecimateFactorOutRange:
+    case APIRETVAL_ERROR_IQSDataFormatError:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static void htra_check(int status, const char* call)
+{
+    if (htra_is_error(status))
+        throw std::runtime_error(std::string(call) + " failed with status " + std::to_string(status));
+    if (status != 0)
+        std::cerr << call << " returned warning " << status << std::endl;
+}
+
 static inline std::string strip_surrounding_quotes(const std::string &s) {
     if (s.size() >= 2) {
         if ((s.front() == '\'' && s.back() == '\'') ||
@@ -28,16 +77,17 @@ static inline std::string strip_surrounding_quotes(const std::string &s) {
 }
 
 htra_source::sptr htra_source::make(
-    const std::string& device_type,int device_num,const std::string& device_ip,float center_freq,float sample_rate, DecimationFactor decim_factor, float ref_level,const std::string& data_format)
+    const std::string& device_type,int device_num,const std::string& device_ip,double center_freq,double sample_rate, DecimationFactor decim_factor, float ref_level,const std::string& data_format)
 {
     return gnuradio::make_block_sptr<htra_source_impl>(
         device_type, device_num, device_ip, center_freq, sample_rate, decim_factor, ref_level, data_format);
 }
 
-htra_source_impl::htra_source_impl(const std::string& device_type,int device_num,const std::string& device_ip,float center_freq,float sample_rate, DecimationFactor decim_factor, float ref_level,const std::string& data_format)
+htra_source_impl::htra_source_impl(const std::string& device_type,int device_num,const std::string& device_ip,double center_freq,double sample_rate, DecimationFactor decim_factor, float ref_level,const std::string& data_format)
     : gr::sync_block("htra_source",
           gr::io_signature::make(0, 0, 0),
           gr::io_signature::make(1, 1, sizeof(gr_complex))),
+      d_device(nullptr),
       d_center_freq(center_freq),
       d_sample_rate(sample_rate),
       d_decim_factor(decim_factor),
@@ -47,7 +97,9 @@ htra_source_impl::htra_source_impl(const std::string& device_type,int device_num
       d_read_index(0),
       d_write_index(0),
       d_resyncing(false),
-      d_device_num(device_num)
+      d_device_num(device_num),
+      d_boot_profile(),  // value-initialise: Device_Open reads the whole struct, and only
+      d_boot_info()      // some fields are set below
 {
     //Initialize Device
     d_boot_profile.DevicePowerSupply = USBPortAndPowerPort; 
@@ -57,6 +109,10 @@ htra_source_impl::htra_source_impl(const std::string& device_type,int device_num
 	d_boot_profile.PhysicalInterface = USB;
 	int Status = Device_Open(&d_device, d_device_num, &d_boot_profile, &d_boot_info);
 	std::cerr << "USB device opened with status: " << Status << std::endl;
+	// Missing-calibration-file "errors" (-3..-7, -43, -48) still leave an open device, so only
+	// a failed bus open or a network error is fatal here.
+	if (Status == APIRETVAL_ERROR_BusOpenFailed || Status >= 10000)
+	    throw std::runtime_error("Device_Open (USB) failed with status " + std::to_string(Status));
     } else if (device_type == "ETH") {
 	d_boot_profile.PhysicalInterface = ETH;
 	d_boot_profile.ETH_IPVersion = IPv4;
@@ -76,6 +132,8 @@ htra_source_impl::htra_source_impl(const std::string& device_type,int device_num
 
 	int Status = Device_Open(&d_device, 0, &d_boot_profile, &d_boot_info);
 	std::cerr << "ETH device opened with status: " << Status << std::endl;
+	if (Status == APIRETVAL_ERROR_BusOpenFailed || Status >= 10000)
+	    throw std::runtime_error("Device_Open (ETH) failed with status " + std::to_string(Status));
     } else {
 	throw std::runtime_error("Unknown device type");
     }
@@ -84,64 +142,78 @@ htra_source_impl::htra_source_impl(const std::string& device_type,int device_num
     //Initialize IQS Profile
     int Status = IQS_ProfileDeInit(&d_device, &IQS_ProfileIn);
     std::cerr << "IQS_ProfileDeInit status: " << Status << std::endl;
+    try {
+        htra_check(Status, "IQS_ProfileDeInit");
     
-    IQS_ProfileIn.CenterFreq_Hz = d_center_freq;
-    IQS_ProfileIn.RefLevel_dBm = d_ref_level;
-    IQS_ProfileIn.DecimateFactor = static_cast<int>(d_decim_factor);
+        IQS_ProfileIn.CenterFreq_Hz = d_center_freq;
+        IQS_ProfileIn.RefLevel_dBm = d_ref_level;
+        IQS_ProfileIn.DecimateFactor = static_cast<int>(d_decim_factor);
     
-    if(data_format=="Complex16bit"){
-        IQS_ProfileIn.DataFormat = Complex16bit;
-    } else if(data_format=="Complex8bit"){
-        IQS_ProfileIn.DataFormat = Complex8bit;
-    } else if(data_format=="Complex32bit"){
-        IQS_ProfileIn.DataFormat = Complex32bit;
-    } else {
-        throw std::runtime_error("Unsupported data format");
+        if(data_format=="Complex16bit"){
+            IQS_ProfileIn.DataFormat = Complex16bit;
+        } else if(data_format=="Complex8bit"){
+            IQS_ProfileIn.DataFormat = Complex8bit;
+        } else if(data_format=="Complex32bit"){
+            IQS_ProfileIn.DataFormat = Complex32bit;
+        } else {
+            throw std::runtime_error("Unsupported data format");
+        }
+
+    
+        IQS_ProfileIn.TriggerSource = Bus;
+        IQS_ProfileIn.TriggerMode = Adaptive;
+        IQS_ProfileIn.NativeIQSampleRate_SPS = d_sample_rate;
+        IQS_ProfileIn.BusTimeout_ms=5000;
+
+        Status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
+        htra_check(Status, "IQS_Configuration");
+        std::cerr << "Native Sampling Rate: " << d_profile_out.NativeIQSampleRate_SPS << std::endl;
+        std::cerr << "DecimateFactor: " << d_profile_out.DecimateFactor << std::endl;
+        std::cerr << "IQSampleRate: " << d_stream_info.IQSampleRate << std::endl;
+    
+
+        // Allocate Ring Buffer
+        d_ring_buffer.resize(32484*128); 
+    
+        //Trigger Start of Acquisition
+        Status = IQS_BusTriggerStart(&d_device);
+        std::cerr << "IQS_BusTriggerStart status: " << Status << std::endl;
+        htra_check(Status, "IQS_BusTriggerStart");
+    } catch (...) {
+        Device_Close(&d_device);  // don't leave the device open behind a failed constructor
+        throw;
     }
-
-    
-    IQS_ProfileIn.TriggerSource = Bus;
-    IQS_ProfileIn.TriggerMode = Adaptive;
-    IQS_ProfileIn.NativeIQSampleRate_SPS = d_sample_rate;
-    IQS_ProfileIn.BusTimeout_ms=5000;
-
-    Status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
-    std::cerr << "Native Sampling Rate: " << d_profile_out.NativeIQSampleRate_SPS << std::endl;
-    std::cerr << "DecimateFactor: " << d_profile_out.DecimateFactor << std::endl;
-    std::cerr << "IQSampleRate: " << d_stream_info.IQSampleRate << std::endl;
-    
-
-    // Allocate Ring Buffer
-    d_ring_buffer.resize(32484*128); 
-    
-    //Trigger Start of Acquisition
-    Status = IQS_BusTriggerStart(&d_device);
-    std::cerr << "IQS_BusTriggerStart status: " << Status << std::endl;
 
     // Start data acquisition stream
     activateStream();
 }
 
 //Reconfig
-void htra_source_impl::set_sample_rate(float rate)
+// Apply a settings change: stop the RX thread from producing, reconfigure the device
+// with the RX thread locked out of the API, then let streaming resume.
+void htra_source_impl::reconfigure(const char* what, const std::function<void()>& apply)
 {
     {
         std::lock_guard<std::mutex> lock(d_buffer_mutex);
         d_resyncing = true;
+        d_config_gen++;
         d_valid_data_count = 0;
         d_read_index = 0;
         d_write_index = 0;
-        d_buffer_cv.notify_all();
     }
+    d_buffer_cv.notify_all();
 
-
-    d_sample_rate = rate;
-    IQS_ProfileIn.NativeIQSampleRate_SPS = d_sample_rate;
-
-    int status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
-    std::cerr << "[Native Sampling Rate] Reconfig status: " << status << std::endl;
-    std::cerr << "Native Sampling Rate: " << d_profile_out.NativeIQSampleRate_SPS << std::endl;
-    IQS_BusTriggerStart(&d_device);
+    {
+        std::lock_guard<std::mutex> device_lock(d_device_mutex);
+        apply();
+        int status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
+        std::cerr << "[" << what << "] Reconfig status: " << status
+                  << " CenterFreq_Hz: " << d_profile_out.CenterFreq_Hz
+                  << " NativeIQSampleRate_SPS: " << d_profile_out.NativeIQSampleRate_SPS
+                  << " DecimateFactor: " << d_profile_out.DecimateFactor
+                  << " RefLevel_dBm: " << d_profile_out.RefLevel_dBm << std::endl;
+        IQS_BusTriggerStart(&d_device);
+    }
 
     {
         std::lock_guard<std::mutex> lock(d_buffer_mutex);
@@ -150,103 +222,60 @@ void htra_source_impl::set_sample_rate(float rate)
     d_buffer_cv.notify_all();
 }
 
-
-void htra_source_impl::set_center_freq(float freq)
+void htra_source_impl::set_sample_rate(double rate)
 {
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = true;
-        d_valid_data_count = 0;
-        d_read_index = 0;
-        d_write_index = 0;
-        d_buffer_cv.notify_all();
-    }
-
-    d_center_freq = freq;
-    IQS_ProfileIn.CenterFreq_Hz = d_center_freq;
-
-    int status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
-    std::cerr << "[CenterFreq] Reconfig status: " << status << std::endl;
-    std::cerr << "d_profile_out.CenterFreq_Hz: " << d_profile_out.CenterFreq_Hz << std::endl;
-    IQS_BusTriggerStart(&d_device);
-
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = false;
-    }
-    d_buffer_cv.notify_all();
+    reconfigure("Native Sampling Rate", [&]() {
+        d_sample_rate = rate;
+        IQS_ProfileIn.NativeIQSampleRate_SPS = d_sample_rate;
+    });
 }
 
+void htra_source_impl::set_center_freq(double freq)
+{
+    reconfigure("CenterFreq", [&]() {
+        d_center_freq = freq;
+        IQS_ProfileIn.CenterFreq_Hz = d_center_freq;
+    });
+}
 
 void htra_source_impl::set_ref_level(float level)
 {
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = true;
-        d_valid_data_count = 0;
-        d_read_index = 0;
-        d_write_index = 0;
-        d_buffer_cv.notify_all();
-    }
-
-    d_ref_level = level;
-    IQS_ProfileIn.RefLevel_dBm = d_ref_level;
-
-    int status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
-    std::cerr << "[RefLevel] Reconfig status: " << status << std::endl;
-    std::cerr << "d_profile_out.RefLevel_dBm: " << d_profile_out.RefLevel_dBm << std::endl;
-    status=IQS_BusTriggerStart(&d_device);
-
-
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = false;
-    }
-    d_buffer_cv.notify_all();
+    reconfigure("RefLevel", [&]() {
+        d_ref_level = level;
+        IQS_ProfileIn.RefLevel_dBm = d_ref_level;
+    });
 }
 
 void htra_source_impl::set_decim_factor(DecimationFactor decim)
 {
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = true;
-        d_valid_data_count = 0;
-        d_read_index = 0;
-        d_write_index = 0;
-        d_buffer_cv.notify_all();
-    }
-
-    d_decim_factor = decim;
-    IQS_ProfileIn.DecimateFactor = static_cast<int>(d_decim_factor);
-
-    int status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
-    std::cerr << "[DecimateFactor] Reconfig status: " << status << std::endl;
-    std::cerr << "d_profile_out.DecimateFactor: " << d_profile_out.DecimateFactor << std::endl;
-    IQS_BusTriggerStart(&d_device);
-
-    {
-        std::lock_guard<std::mutex> lock(d_buffer_mutex);
-        d_resyncing = false;
-    }
-    d_buffer_cv.notify_all();
+    reconfigure("DecimateFactor", [&]() {
+        d_decim_factor = decim;
+        IQS_ProfileIn.DecimateFactor = static_cast<int>(d_decim_factor);
+    });
 }
-
-
-
 
 htra_source_impl::~htra_source_impl()
 {
-    if (d_rx_thread_running) {
-        d_rx_thread_running = false;
-        d_buffer_cv.notify_all();
-        d_rx_thread.join(); 
-    }
+    deactivateStream();
     Device_Close(&d_device); 
+}
+
+bool htra_source_impl::start()
+{
+    activateStream();
+    return true;
+}
+
+bool htra_source_impl::stop()
+{
+    deactivateStream();
+    return true;
 }
 
 int htra_source_impl::activateStream()
 {
     if (d_rx_thread_running) return 0;  // Do not start if already running
+    if (d_rx_thread.joinable()) d_rx_thread.join();  // a previous thread that has exited
     d_rx_thread_running = true;
     d_rx_thread = std::thread(&htra_source_impl::_rx_thread, this);
     return 0;
@@ -255,15 +284,33 @@ int htra_source_impl::activateStream()
 // Stop data acquisition stream
 int htra_source_impl::deactivateStream()
 {
-    if (!d_rx_thread_running) return 0; 
-    d_rx_thread_running = false;
+    {
+        // Clear the flag under the mutex so a waiter can't miss the wake-up.
+        std::lock_guard<std::mutex> lock(d_buffer_mutex);
+        d_rx_thread_running = false;
+    }
     d_buffer_cv.notify_all(); 
+    // Join even if the thread already cleared the flag itself, so a finished thread
+    // is never left joinable (destroying a joinable std::thread calls std::terminate).
     if (d_rx_thread.joinable()) {
         d_rx_thread.join(); 
     }
     return 0;
 }
 
+
+// Unrecoverable device error in the RX thread: stop acquisition and let work() end the
+// flowgraph (WORK_DONE) instead of killing the whole process with std::exit().
+void htra_source_impl::rx_fatal(const char* what, int status)
+{
+    std::cerr << "htra_source: " << what << " failed with status " << status
+              << ", stopping acquisition" << std::endl;
+    {
+        std::lock_guard<std::mutex> lock(d_buffer_mutex);
+        d_rx_thread_running = false;
+    }
+    d_buffer_cv.notify_all();
+}
 
 //Data Acquisition Thread
 void htra_source_impl::_rx_thread()
@@ -273,7 +320,7 @@ void htra_source_impl::_rx_thread()
     int Status = 0;
     bool flag=true;
     while (d_rx_thread_running) {
-    
+        uint64_t batch_gen;
     	{
             std::unique_lock<std::mutex> lock(d_buffer_mutex);
             d_buffer_cv.wait(lock, [this]() {
@@ -282,7 +329,15 @@ void htra_source_impl::_rx_thread()
 
             if (!d_rx_thread_running)
                 break;
+            // Remember which configuration this batch belongs to. If a retune or a
+            // resync happens while we are fetching, the batch is stale and is dropped.
+            batch_gen = d_config_gen;
         }
+
+        // Start every batch empty and append only packets that were actually received,
+        // so a failed or skipped read can't leave zeros or the previous batch's samples
+        // in the output.
+        buffer.clear();
 
         for(int t = 0 ; t < BLOCKS_PER_FETCH && d_rx_thread_running ; t++){
             {
@@ -290,28 +345,37 @@ void htra_source_impl::_rx_thread()
         	if (d_resyncing) break; 
     	    }
         
+            // Hold the device for this read, any recovery, and the copy-out of the packet
+            // (AlternIQStream points into the API's buffer). Released at the end of the
+            // iteration; setters raise d_resyncing first, so this loop yields to them.
+            std::unique_lock<std::mutex> device_lock(d_device_mutex);
             Status = IQS_GetIQStream_PM1(&d_device, &d_iq_stream); // Acquire data from device
             if(flag){
             	std::cerr << "d_iq_stream.IQS_ScaleToV: " << d_iq_stream.IQS_ScaleToV << std::endl;
             	flag=false;
             }
             if(Status==-1){
-                std::cerr << "IQS_GetIQStream_PM1 status: " << Status << std::endl;
-                std::exit(EXIT_FAILURE);
+                rx_fatal("IQS_GetIQStream_PM1", Status);
+                return;
             }
             if(Status==10060||Status==10054||Status==10062){
                 std::cerr << "IQS_GetIQStream_PM1 status: " << Status << std::endl;
                 Device_Close(&d_device);
                 Status = Device_Open(&d_device, d_device_num, &d_boot_profile, &d_boot_info);
                 std::cerr << "Device_Open Status: " << Status << std::endl;
-                if(Status!=0){
-                    std::exit(EXIT_FAILURE);
+                if(Status == APIRETVAL_ERROR_BusOpenFailed || Status >= 10000){
+                    rx_fatal("Device_Open (reconnect)", Status);
+                    return;
                 } 
                 Status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
                 std::cerr << "IQS_Configuration Status: " << Status << std::endl;
-                if(Status!=0){
-                    std::exit(EXIT_FAILURE);
+                if(htra_is_error(Status)){
+                    rx_fatal("IQS_Configuration (reconnect)", Status);
+                    return;
                 }
+                // With TriggerSource = Bus nothing is acquired until the trigger is restarted;
+                // without this the next read waits out a full bus timeout.
+                IQS_BusTriggerStart(&d_device);
                 continue;
             }
             if (Status==-10) {
@@ -320,7 +384,8 @@ void htra_source_impl::_rx_thread()
 	    	// Both write and read positions start from the beginning.
                 {
                     std::lock_guard<std::mutex> lock(d_buffer_mutex);
-                    d_resyncing = true;  
+                    d_resyncing = true;
+                    d_config_gen++;
                     d_valid_data_count = 0;
                     d_read_index = 0;
                     d_write_index = 0;
@@ -330,15 +395,18 @@ void htra_source_impl::_rx_thread()
                 Status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
                 std::cerr << "IQS_Configuration Status: " << Status << std::endl;
                 if(Status!=0){
+                    Device_Close(&d_device);  // release the old handle before opening a new one
                     Status = Device_Open(&d_device, d_device_num, &d_boot_profile, &d_boot_info);
                     std::cerr << "Device_Open Status: " << Status << std::endl;
-                    if(Status!=0){
-                        std::exit(EXIT_FAILURE);
+                    if(Status == APIRETVAL_ERROR_BusOpenFailed || Status >= 10000){
+                        rx_fatal("Device_Open (resync)", Status);
+                        return;
                     }
                     Status = IQS_Configuration(&d_device, &IQS_ProfileIn, &d_profile_out, &d_stream_info);
                     std::cerr << "IQS_Configuration Status: " << Status << std::endl;
-                    if(Status!=0){
-                        std::exit(EXIT_FAILURE);
+                    if(htra_is_error(Status)){
+                        rx_fatal("IQS_Configuration (resync)", Status);
+                        return;
                     }
                 }
                 IQS_BusTriggerStart(&d_device);
@@ -353,17 +421,18 @@ void htra_source_impl::_rx_thread()
             if (Status==-12) {
                 std::cerr << "Overflow: " << Status << std::endl;
             }
+            if (htra_is_error(Status)) {
+                // The read failed, so d_iq_stream doesn't hold a new packet. Don't convert it.
+                std::cerr << "IQS_GetIQStream_PM1 status: " << Status << " (packet skipped)" << std::endl;
+                continue;
+            }
 
             // Store acquired data into buffer
             size_t packetSamples = d_iq_stream.IQS_StreamInfo.PacketSamples; 
             if (packetSamples == 0) continue;
             
-            if (t == 0) {
-                buffer.clear();
-                buffer.resize(packetSamples * BLOCKS_PER_FETCH);
-            }
-
-            size_t base_idx = t * packetSamples;
+            const size_t base_idx = buffer.size();
+            buffer.resize(base_idx + packetSamples);
 
             switch (d_iq_stream.IQS_Profile.DataFormat) {
                 case Complex8bit: {
@@ -392,6 +461,7 @@ void htra_source_impl::_rx_thread()
                 }
                 default:
                     std::cerr << "Unsupported IQ format: " << d_iq_stream.IQS_Profile.DataFormat << std::endl;
+                    buffer.resize(base_idx);
                     continue;
             }
         }
@@ -402,7 +472,8 @@ void htra_source_impl::_rx_thread()
 
         {
             std::lock_guard<std::mutex> lock(d_buffer_mutex);
-            
+            if (d_resyncing || d_config_gen != batch_gen) continue;  // stale batch
+
 	    // When the ring buffer is full, reset read and write indices to restart from the beginning.
             if (d_valid_data_count + actual_filled > d_ring_buffer.size()) {
                 std::cerr << "T";
@@ -435,7 +506,14 @@ int htra_source_impl::work(int noutput_items,
     gr_complex* out = (gr_complex*) output_items[0];
     // Wait for available data in the buffer before forwarding it to downstream processing modules.
     std::unique_lock<std::mutex> lock(d_buffer_mutex);
-    d_buffer_cv.wait(lock, [this, noutput_items]() {return (!d_resyncing && d_valid_data_count >= noutput_items) || !d_rx_thread_running;});
+    // Wake up regularly so the scheduler can interrupt this thread on stop(). A plain
+    // wait() would block forever if the device stops delivering data, and
+    // top_block::stop()/wait() would never return.
+    while (!d_buffer_cv.wait_for(lock, std::chrono::milliseconds(100), [this, noutput_items]() {
+               return (!d_resyncing && d_valid_data_count >= (size_t)noutput_items) || !d_rx_thread_running;
+           })) {
+        boost::this_thread::interruption_point();
+    }
 
    
     if (!d_rx_thread_running && d_valid_data_count < noutput_items) {

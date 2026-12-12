@@ -29,13 +29,13 @@ public:
     typedef std::shared_ptr<htra_source> sptr;
 
 
-    static sptr make(const std::string& device_type,int device_num,const std::string& device_ip,float center_freq,float sample_rate,  DecimationFactor decim_factor , float ref_level,const std::string& data_format);  
+    static sptr make(const std::string& device_type,int device_num,const std::string& device_ip,double center_freq,double sample_rate,  DecimationFactor decim_factor , float ref_level,const std::string& data_format);  
 
   
     virtual gr::basic_block_sptr to_basic_block() = 0;
     
-    virtual void set_sample_rate(float rate) = 0;
-    virtual void set_center_freq(float freq) = 0;
+    virtual void set_sample_rate(double rate) = 0;
+    virtual void set_center_freq(double freq) = 0;
     virtual void set_ref_level(float level) = 0;
 
     virtual void set_decim_factor(DecimationFactor decim) = 0;
