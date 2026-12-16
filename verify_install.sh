@@ -1,105 +1,86 @@
 #!/usr/bin/env bash
-set -u
+set -Eeuo pipefail
+export LC_ALL=C
 
-PASS=0
-FAIL=0
-pass() { printf '[PASS] %s\n' "$*"; PASS=$((PASS + 1)); }
-fail() { printf '[FAIL] %s\n' "$*"; FAIL=$((FAIL + 1)); }
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SDK_ROOT=/opt/gr-htra
+SDK_LIB="$SDK_ROOT/lib"
+MANIFEST="$SDK_ROOT/current-install-manifest.txt"
+fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
+pass() { printf '[PASS] %s\n' "$*"; }
 
-ARCH="$(uname -m)"
-case "${ARCH}" in
-    aarch64|arm64)
-        ARCH_PATTERN='ARM aarch64'
-        ARCH_DESCRIPTION='ARM64/aarch64'
-        ;;
-    armv7l|armv7|armhf)
-        ARCH_PATTERN='ELF 32-bit.*ARM'
-        ARCH_DESCRIPTION='ARMv7/armhf'
-        ;;
-    x86_64|amd64)
-        ARCH_PATTERN='x86-64'
-        ARCH_DESCRIPTION='x86_64'
-        ;;
-    *)
-        ARCH_PATTERN='a^'
-        ARCH_DESCRIPTION="unsupported (${ARCH})"
-        ;;
+case "$(uname -m)" in
+    aarch64|arm64) ARCH_KEY=aarch64; ARCH_PATTERN='ARM aarch64' ;;
+    armv7l|armv7|armhf) ARCH_KEY=armv7; ARCH_PATTERN='ELF 32-bit.*ARM' ;;
+    x86_64|amd64) ARCH_KEY=x86_64; ARCH_PATTERN='x86-64' ;;
+    *) fail "Unsupported architecture: $(uname -m)" ;;
 esac
+[[ -f "$SDK_ROOT/.gr-htra-sdk-owner" && "$(cat "$SDK_ROOT/.gr-htra-sdk-owner")" == gr-htra-receiver-sdk-v1 ]] || fail "Private SDK not installed."
+[[ -f "$MANIFEST" ]] || fail "Current module manifest not found."
+HTRA_LIB="$(readlink -f "$SDK_LIB/libhtraapi.so.0")"
+[[ -f "$HTRA_LIB" && "$(dirname "$HTRA_LIB")" == "$SDK_LIB" ]] || fail "HTRA API is not in the private SDK."
+file -L "$HTRA_LIB" | grep -Eq "$ARCH_PATTERN" || fail "Wrong HTRA API architecture."
+pass "HTRA API: $HTRA_LIB ($ARCH_KEY)"
+(cd "$SDK_ROOT" && sha256sum --quiet -c sdk.sha256) || fail "Private SDK checksum mismatch."
+shopt -s nullglob
+for src in "$PROJECT_ROOT/htraapi/lib/$ARCH_KEY"/*.so*; do
+    cmp -s "$src" "$SDK_LIB/$(basename "$src")" || fail "Installed library differs from bundled file: $(basename "$src")"
+done
+for src in "$PROJECT_ROOT/htraapi/include"/*.h; do
+    cmp -s "$src" "$SDK_ROOT/include/$(basename "$src")" || fail "Installed header differs from bundled file: $(basename "$src")"
+done
+pass "Installed SDK matches this package byte for byte"
 
-if [[ "${ARCH_DESCRIPTION}" == unsupported* ]]; then
-    fail "System architecture is ${ARCH}"
-else
-    pass "System architecture is ${ARCH_DESCRIPTION} (${ARCH})"
-fi
+# Inspect the current module rather than searching for old system copies.
+MODULE_LIB=""
+GRC_FILE=""
+while IFS= read -r path; do
+    case "$path" in
+        */libgnuradio-htra_device.so) MODULE_LIB="$path" ;;
+        */htra_device_htra_source.block.yml) GRC_FILE="$path" ;;
+    esac
+done < "$MANIFEST"
+[[ -f "$MODULE_LIB" ]] || fail "Installed GNU Radio module not found."
+[[ -f "$GRC_FILE" ]] || fail "Installed GRC block not found."
+pass "Module: $MODULE_LIB"
+pass "GRC block: $GRC_FILE"
+DEPS="$(ldd "$MODULE_LIB")" || fail "Unable to inspect the module dependencies."
+if grep -q 'not found' <<< "$DEPS"; then printf '%s\n' "$DEPS"; fail "Missing module dependencies."; fi
+RESOLVED="$(awk '$1 == "libhtraapi.so.0" && $2 == "=>" {print $3}' <<< "$DEPS")"
+[[ -n "$RESOLVED" && "$(readlink -f "$RESOLVED")" == "$HTRA_LIB" ]] || \
+    fail "Module resolves HTRA API to '${RESOLVED:-unknown}', expected $HTRA_LIB"
+pass "ELF dependency resolves to private HTRA API"
 
-HTRA_LIB=""
-while IFS= read -r candidate; do
-    if [[ -e "${candidate}" || -L "${candidate}" ]] && \
-       file -L "${candidate}" 2>/dev/null | grep -Eq "${ARCH_PATTERN}"; then
-        HTRA_LIB="$(readlink -f "${candidate}")"
-        break
-    fi
-done < <(ldconfig -p 2>/dev/null | awk '/libhtraapi\.so/{print $NF}')
+# In a real Python process, verify the imported binding and the loaded SDK.
+# Import only; no device open or calibration access is required.
+"${PYTHON_BIN:-python3}" - "$MANIFEST" "$HTRA_LIB" "$MODULE_LIB" <<'PY'
+import os
+import sys
+from pathlib import Path
+from gnuradio import gr
+import htra_source
 
-if [[ -z "${HTRA_LIB}" ]]; then
-    while IFS= read -r candidate; do
-        if file -L "${candidate}" 2>/dev/null | grep -Eq "${ARCH_PATTERN}"; then
-            HTRA_LIB="$(readlink -f "${candidate}")"
-            break
-        fi
-    done < <(find /usr/local/lib /usr/lib /lib -maxdepth 4 \
-        \( -type f -o -type l \) -name 'libhtraapi.so*' -print 2>/dev/null | sort -V)
-fi
-
-if [[ -n "${HTRA_LIB}" && -e "${HTRA_LIB}" ]]; then
-    INFO="$(file -L "${HTRA_LIB}")"
-    if printf '%s' "${INFO}" | grep -Eq "${ARCH_PATTERN}"; then
-        pass "HTRA API architecture is correct: ${HTRA_LIB}"
-    else
-        fail "HTRA API architecture is incompatible: ${INFO}"
-    fi
-    if command -v ldd >/dev/null 2>&1; then
-        MISSING_DEPS="$(ldd "${HTRA_LIB}" 2>/dev/null | awk '/not found/{print $1}' | xargs || true)"
-        if [[ -z "${MISSING_DEPS}" ]]; then
-            pass "HTRA API runtime dependencies are available"
-        else
-            fail "Missing HTRA API runtime dependencies: ${MISSING_DEPS}"
-        fi
-    fi
-else
-    fail "A compatible libhtraapi was not found"
-fi
-
-MODULE_LIB="$(find /usr/local/lib /usr/lib -maxdepth 4 -type f \
-    \( -name 'libgnuradio-htra_device.so*' -o -name 'libgnuradio-htra_device.a' \) \
-    2>/dev/null | head -n 1)"
-if [[ -n "${MODULE_LIB}" ]]; then
-    pass "GNU Radio HTRA module library found: ${MODULE_LIB}"
-    if command -v nm >/dev/null 2>&1 && command -v c++filt >/dev/null 2>&1; then
-        if nm -D --defined-only "${MODULE_LIB}" 2>/dev/null | c++filt | grep -q 'gr::htra_device::htra_source::make'; then
-            pass "htra_source::make is exported by the GNU Radio module"
-        else
-            fail "htra_source::make is not exported"
-        fi
-    fi
-else
-    fail "GNU Radio HTRA module library was not found"
-fi
-
-PYTHON_BIN="${PYTHON_BIN:-python3}"
-if "${PYTHON_BIN}" -c 'import htra_source; print(htra_source.__file__)' >/tmp/htra_python_path.txt 2>/tmp/htra_python_error.txt; then
-    pass "Python binding imports: $(cat /tmp/htra_python_path.txt)"
-else
-    fail "Python binding import failed: $(tr '\n' ' ' </tmp/htra_python_error.txt)"
-fi
-rm -f /tmp/htra_python_path.txt /tmp/htra_python_error.txt
-
-GRC_FILE="$(find /usr/local/share /usr/share -type f -name 'htra_device_htra_source.block.yml' 2>/dev/null | head -n 1)"
-if [[ -n "${GRC_FILE}" ]]; then
-    pass "GRC block found: ${GRC_FILE}"
-else
-    fail "GRC block definition was not found"
-fi
-
-printf '\nVerification result: %d passed, %d failed.\n' "${PASS}" "${FAIL}"
-[[ ${FAIL} -eq 0 ]]
+manifest, expected_sdk, expected_module = sys.argv[1:]
+expected_sdk = os.path.realpath(expected_sdk)
+expected_module = os.path.realpath(expected_module)
+allowed = {os.path.realpath(p) for p in Path(manifest).read_text().splitlines()}
+binding = os.path.realpath(htra_source.__file__)
+if binding not in allowed:
+    sys.exit(f"[FAIL] Python imported an old or unrelated binding: {binding}")
+loaded = set()
+with open('/proc/self/maps') as maps:
+    for line in maps:
+        fields = line.rstrip('\n').split(maxsplit=5)
+        if len(fields) != 6 or not fields[5].startswith('/'):
+            continue
+        loaded.add(fields[5])
+sdk_maps = {os.path.realpath(p) for p in loaded if os.path.basename(p).startswith('libhtraapi.so')}
+module_maps = {os.path.realpath(p) for p in loaded if os.path.basename(p).startswith('libgnuradio-htra_device.so')}
+if sdk_maps != {expected_sdk}:
+    sys.exit(f"[FAIL] Actual HTRA API mappings: {sorted(sdk_maps)}; expected {expected_sdk}")
+if module_maps != {expected_module}:
+    sys.exit(f"[FAIL] Actual OOT mappings: {sorted(module_maps)}; expected {expected_module}")
+print(f"[PASS] Python binding: {binding}")
+print(f"[PASS] Actually loaded HTRA API: {expected_sdk}")
+PY
+printf '%s\n' '[PASS] Verification completed (no hardware acquisition test).'

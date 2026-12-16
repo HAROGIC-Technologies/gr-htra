@@ -1,5 +1,6 @@
 
 #include "htra_source_impl.h"
+#include "htra_sdk_guard.h"
 #include <gnuradio/io_signature.h>
 #include <iostream>
 #include <cstring>
@@ -49,6 +50,9 @@ htra_source_impl::htra_source_impl(const std::string& device_type,int device_num
       d_resyncing(false),
       d_device_num(device_num)
 {
+    // Check the SDK before making any device API call.
+    verify_private_htra_api();
+
     //Initialize Device
     d_boot_profile.DevicePowerSupply = USBPortAndPowerPort; 
 

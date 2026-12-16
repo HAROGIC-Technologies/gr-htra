@@ -35,9 +35,9 @@ import signal
 from argparse import ArgumentParser
 from gnuradio.eng_arg import eng_float, intx
 from gnuradio import eng_notation
+from gnuradio import soapy
 from gnuradio.qtgui import Range, RangeWidget
 from PyQt5 import QtCore
-import htra_source
 
 
 
@@ -79,44 +79,62 @@ class FM_demod(gr.top_block, Qt.QWidget):
         ##################################################
         # Variables
         ##################################################
-        self.samp_rate = samp_rate = 125000000
-        self.reference_level = reference_level = -25
+        self.samp_rate = samp_rate = 31250000/4
+        self.reference_level = reference_level = -20
         self.decimate_factor = decimate_factor = 64
-        self.center_freq = center_freq = 97500000
+        self.center_freq = center_freq = 1e9
 
         ##################################################
         # Blocks
         ##################################################
-        self._samp_rate_range = Range(110000000, 130000000, 1, 125000000, 200)
-        self._samp_rate_win = RangeWidget(self._samp_rate_range, self.set_samp_rate, "Samp_rate", "counter_slider", float, QtCore.Qt.Horizontal)
+        self._samp_rate_range = Range(3906250, 62500000, 1, 31250000/4, 200)
+        self._samp_rate_win = RangeWidget(self._samp_rate_range, self.set_samp_rate, "Samp_rate", "counter_slider", float, QtCore.Qt.Vertical)
         self.top_layout.addWidget(self._samp_rate_win)
-        self._reference_level_range = Range(-50, 23, 1, -25, 200)
+        self._reference_level_range = Range(-100, 7, 1, -20, 200)
         self._reference_level_win = RangeWidget(self._reference_level_range, self.set_reference_level, "Reference_Level", "counter_slider", float, QtCore.Qt.Horizontal)
         self.top_layout.addWidget(self._reference_level_win)
-        self._center_freq_range = Range(9000, 6300000000, 100, 97500000, 200)
+        self._center_freq_range = Range(1e6, 3e9, 100, 1e9, 200)
         self._center_freq_win = RangeWidget(self._center_freq_range, self.set_center_freq, "Center_Frequency", "counter_slider", float, QtCore.Qt.Horizontal)
         self.top_layout.addWidget(self._center_freq_win)
+        self.soapy_custom_source_0 = None
+        dev = 'driver=' + 'harogic'
+        stream_args = ''
+        tune_args = ['']
+        settings = ['']
+        self.soapy_custom_source_0 = soapy.source(dev, "fc32",
+                                  1, '',
+                                  stream_args, tune_args, settings)
+        self.soapy_custom_source_0.set_sample_rate(0, samp_rate)
+        self.soapy_custom_source_0.set_bandwidth(0, 0)
+        self.soapy_custom_source_0.set_antenna(0, 'ANT')
+        self.soapy_custom_source_0.set_frequency(0, center_freq)
+        self.soapy_custom_source_0.set_frequency_correction(0, 0)
+        self.soapy_custom_source_0.set_gain_mode(0, False)
+        self.soapy_custom_source_0.set_gain(0, reference_level)
+        self.soapy_custom_source_0.set_dc_offset_mode(0, False)
+        self.soapy_custom_source_0.set_dc_offset(0, 0)
+        self.soapy_custom_source_0.set_iq_balance(0, 0)
         self.rational_resampler_xxx_0 = filter.rational_resampler_ccc(
-                interpolation=4,
-                decimation=5,
+                interpolation=768,
+                decimation=15625,
                 taps=[],
                 fractional_bw=0)
         self.qtgui_time_sink_x_0_0 = qtgui.time_sink_f(
-            1024, #size
-            samp_rate, #samp_rate
+            512, #size
+            384000, #samp_rate
             'IQvT', #name
             2, #number of inputs
             None # parent
         )
-        self.qtgui_time_sink_x_0_0.set_update_time(0.10)
-        self.qtgui_time_sink_x_0_0.set_y_axis(-1, 1)
+        self.qtgui_time_sink_x_0_0.set_update_time(0.2)
+        self.qtgui_time_sink_x_0_0.set_y_axis(-10, 10)
 
         self.qtgui_time_sink_x_0_0.set_y_label('Amplitude(V)', "")
 
         self.qtgui_time_sink_x_0_0.enable_tags(True)
         self.qtgui_time_sink_x_0_0.set_trigger_mode(qtgui.TRIG_MODE_FREE, qtgui.TRIG_SLOPE_POS, 0.0, 0, 0, "")
         self.qtgui_time_sink_x_0_0.enable_autoscale(True)
-        self.qtgui_time_sink_x_0_0.enable_grid(False)
+        self.qtgui_time_sink_x_0_0.enable_grid(True)
         self.qtgui_time_sink_x_0_0.enable_axis_labels(True)
         self.qtgui_time_sink_x_0_0.enable_control_panel(False)
         self.qtgui_time_sink_x_0_0.enable_stem_plot(False)
@@ -154,14 +172,14 @@ class FM_demod(gr.top_block, Qt.QWidget):
         for c in range(0, 1):
             self.top_grid_layout.setColumnStretch(c, 1)
         self.qtgui_time_sink_x_0 = qtgui.time_sink_f(
-            4096, #size
-            3.84e3/5, #samp_rate
+            256, #size
+            48000, #samp_rate
             'PvT', #name
             1, #number of inputs
             None # parent
         )
-        self.qtgui_time_sink_x_0.set_update_time(0.10)
-        self.qtgui_time_sink_x_0.set_y_axis(-1, 1)
+        self.qtgui_time_sink_x_0.set_update_time(0.2)
+        self.qtgui_time_sink_x_0.set_y_axis(-0.5, 0.5)
 
         self.qtgui_time_sink_x_0.set_y_label('Amplitude', "")
 
@@ -207,21 +225,21 @@ class FM_demod(gr.top_block, Qt.QWidget):
         for c in range(1, 2):
             self.top_grid_layout.setColumnStretch(c, 1)
         self.qtgui_freq_sink_x_0 = qtgui.freq_sink_c(
-            1024, #size
+            2048, #size
             window.WIN_BLACKMAN, #wintype
             center_freq, #fc
-            samp_rate/decimate_factor, #bw
+            384000, #bw
             'Spectrum', #name
             1,
             None # parent
         )
-        self.qtgui_freq_sink_x_0.set_update_time(0.10)
-        self.qtgui_freq_sink_x_0.set_y_axis(-160, 10)
+        self.qtgui_freq_sink_x_0.set_update_time(0.2)
+        self.qtgui_freq_sink_x_0.set_y_axis(-115, 15)
         self.qtgui_freq_sink_x_0.set_y_label('Power', 'dBm')
         self.qtgui_freq_sink_x_0.set_trigger_mode(qtgui.TRIG_MODE_AUTO, 0.0, 0, "")
         self.qtgui_freq_sink_x_0.enable_autoscale(False)
         self.qtgui_freq_sink_x_0.enable_grid(False)
-        self.qtgui_freq_sink_x_0.set_fft_average(1.0)
+        self.qtgui_freq_sink_x_0.set_fft_average(0.1)
         self.qtgui_freq_sink_x_0.enable_axis_labels(True)
         self.qtgui_freq_sink_x_0.enable_control_panel(True)
         self.qtgui_freq_sink_x_0.set_fft_window_normalized(True)
@@ -253,7 +271,6 @@ class FM_demod(gr.top_block, Qt.QWidget):
             self.top_grid_layout.setRowStretch(r, 1)
         for c in range(0, 2):
             self.top_grid_layout.setColumnStretch(c, 1)
-        self.htra_source_0 = htra_source.htra_source("USB",0,"'192.168.1.100'",center_freq, samp_rate, htra_source.DecimationFactor.DECIM_256, reference_level,"Complex16bit")
         self.blocks_multiply_const_vxx_0 = blocks.multiply_const_ff(0.3)
         self.blocks_complex_to_float_0 = blocks.complex_to_float(1)
         self.audio_sink_0 = audio.sink(48000, '', True)
@@ -272,14 +289,14 @@ class FM_demod(gr.top_block, Qt.QWidget):
         # Connections
         ##################################################
         self.connect((self.analog_fm_demod_cf_0, 0), (self.blocks_multiply_const_vxx_0, 0))
-        self.connect((self.analog_fm_demod_cf_0, 0), (self.qtgui_time_sink_x_0, 0))
-        self.connect((self.blocks_complex_to_float_0, 0), (self.qtgui_time_sink_x_0_0, 0))
         self.connect((self.blocks_complex_to_float_0, 1), (self.qtgui_time_sink_x_0_0, 1))
+        self.connect((self.blocks_complex_to_float_0, 0), (self.qtgui_time_sink_x_0_0, 0))
         self.connect((self.blocks_multiply_const_vxx_0, 0), (self.audio_sink_0, 0))
-        self.connect((self.htra_source_0, 0), (self.blocks_complex_to_float_0, 0))
-        self.connect((self.htra_source_0, 0), (self.qtgui_freq_sink_x_0, 0))
-        self.connect((self.htra_source_0, 0), (self.rational_resampler_xxx_0, 0))
+        self.connect((self.blocks_multiply_const_vxx_0, 0), (self.qtgui_time_sink_x_0, 0))
         self.connect((self.rational_resampler_xxx_0, 0), (self.analog_fm_demod_cf_0, 0))
+        self.connect((self.rational_resampler_xxx_0, 0), (self.blocks_complex_to_float_0, 0))
+        self.connect((self.rational_resampler_xxx_0, 0), (self.qtgui_freq_sink_x_0, 0))
+        self.connect((self.soapy_custom_source_0, 0), (self.rational_resampler_xxx_0, 0))
 
 
     def closeEvent(self, event):
@@ -295,31 +312,27 @@ class FM_demod(gr.top_block, Qt.QWidget):
 
     def set_samp_rate(self, samp_rate):
         self.samp_rate = samp_rate
-        self.htra_source_0.set_sample_rate(self.samp_rate)
-        self.qtgui_freq_sink_x_0.set_frequency_range(self.center_freq, self.samp_rate/self.decimate_factor)
-        self.qtgui_time_sink_x_0_0.set_samp_rate(self.samp_rate)
 
     def get_reference_level(self):
         return self.reference_level
 
     def set_reference_level(self, reference_level):
         self.reference_level = reference_level
-        self.htra_source_0.set_ref_level(self.reference_level)
+        self.soapy_custom_source_0.set_gain(0, self.reference_level)
 
     def get_decimate_factor(self):
         return self.decimate_factor
 
     def set_decimate_factor(self, decimate_factor):
         self.decimate_factor = decimate_factor
-        self.qtgui_freq_sink_x_0.set_frequency_range(self.center_freq, self.samp_rate/self.decimate_factor)
 
     def get_center_freq(self):
         return self.center_freq
 
     def set_center_freq(self, center_freq):
         self.center_freq = center_freq
-        self.htra_source_0.set_center_freq(self.center_freq)
-        self.qtgui_freq_sink_x_0.set_frequency_range(self.center_freq, self.samp_rate/self.decimate_factor)
+        self.qtgui_freq_sink_x_0.set_frequency_range(self.center_freq, 384000)
+        self.soapy_custom_source_0.set_frequency(0, self.center_freq)
 
 
 

@@ -28,7 +28,7 @@ options:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [525, 23]
+    coordinate: [168, 20.0]
     rotation: 0
     state: enabled
 
@@ -51,19 +51,19 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [708, 22]
+    coordinate: [344, 20.0]
     rotation: 0
     state: true
 - name: decimate_factor
   id: variable
   parameters:
     comment: ''
-    value: '256'
+    value: '512'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1005, 23]
+    coordinate: [648, 20.0]
     rotation: 0
     state: true
 - name: reference_level
@@ -78,13 +78,13 @@ blocks:
     start: '-50'
     step: '1'
     stop: '23'
-    value: '0'
+    value: '10'
     widget: counter_slider
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1140, 22]
+    coordinate: [776, 20.0]
     rotation: 0
     state: true
 - name: samp_rate
@@ -96,38 +96,18 @@ blocks:
     min_len: '200'
     orient: QtCore.Qt.Horizontal
     rangeType: float
-    start: '110000000'
+    start: '976562'
     step: '1'
-    stop: '130000000'
-    value: '125000000'
+    stop: '62500000'
+    value: 31250000/32
     widget: counter_slider
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [860, 22]
+    coordinate: [496, 20.0]
     rotation: 0
     state: true
-- name: analog_agc_xx_0
-  id: analog_agc_xx
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    gain: '1.0'
-    max_gain: '65536'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    rate: '6.25e-4'
-    reference: '1.0'
-    type: complex
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [560, 476.0]
-    rotation: 0
-    state: enabled
 - name: analog_am_demod_cf_0
   id: analog_am_demod_cf
   parameters:
@@ -144,25 +124,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1096, 476.0]
-    rotation: 0
-    state: enabled
-- name: analog_pll_carriertracking_cc_0
-  id: analog_pll_carriertracking_cc
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    max_freq: '0.0654'
-    maxoutbuf: '0'
-    min_freq: '-0.0654'
-    minoutbuf: '0'
-    w: '0.05'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [816, 484.0]
+    coordinate: [584, 468.0]
     rotation: 0
     state: enabled
 - name: audio_sink_0
@@ -179,7 +141,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1552, 388.0]
+    coordinate: [1032, 452.0]
     rotation: 0
     state: enabled
 - name: blocks_complex_to_float_0
@@ -195,7 +157,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [336, 313]
+    coordinate: [616, 336.0]
     rotation: 0
     state: enabled
 - name: blocks_multiply_const_vxx_0
@@ -213,54 +175,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1320, 388.0]
-    rotation: 0
-    state: enabled
-- name: htra_source_0
-  id: htra_source
-  parameters:
-    affinity: ''
-    alias: ''
-    center_freq: center_freq
-    comment: ''
-    data_format: Complex16bit
-    decim_factor: DECIM_256
-    device_ip: 192.168.1.100
-    device_num: '0'
-    device_type: USB
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    ref_level: reference_level
-    sample_rate: samp_rate
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [48, 348.0]
-    rotation: 0
-    state: true
-- name: low_pass_filter_0
-  id: low_pass_filter
-  parameters:
-    affinity: ''
-    alias: ''
-    beta: '6.76'
-    comment: ''
-    cutoff_freq: '6000'
-    decim: '4'
-    gain: '1'
-    interp: '1'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    samp_rate: '192000'
-    type: fir_filter_ccf
-    width: '2000'
-    win: window.WIN_HAMMING
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [344, 452.0]
+    coordinate: [840, 452.0]
     rotation: 0
     state: enabled
 - name: qtgui_freq_sink_x_0
@@ -281,7 +196,7 @@ blocks:
     autoscale: 'False'
     average: '1.0'
     axislabels: 'True'
-    bw: samp_rate/decimate_factor
+    bw: '48000'
     color1: '"blue"'
     color10: '"dark blue"'
     color2: '"red"'
@@ -295,7 +210,7 @@ blocks:
     comment: ''
     ctrlpanel: 'True'
     fc: center_freq
-    fftsize: '1024'
+    fftsize: '2048'
     freqhalf: 'True'
     grid: 'False'
     gui_hint: 1,0,1,2
@@ -323,7 +238,7 @@ blocks:
     tr_tag: '""'
     type: complex
     units: dBm
-    update_time: '0.10'
+    update_time: '0.2'
     width1: '1'
     width10: '1'
     width2: '1'
@@ -341,7 +256,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [334, 167]
+    coordinate: [592, 188.0]
     rotation: 0
     state: enabled
 - name: qtgui_time_sink_x_0
@@ -359,7 +274,7 @@ blocks:
     alpha7: '1.0'
     alpha8: '1.0'
     alpha9: '1.0'
-    autoscale: 'False'
+    autoscale: 'True'
     axislabels: 'True'
     color1: blue
     color10: dark blue
@@ -399,7 +314,7 @@ blocks:
     marker9: '-1'
     name: PvT
     nconnections: '1'
-    size: '4096'
+    size: '512'
     srate: '48000'
     stemplot: 'False'
     style1: '1'
@@ -419,7 +334,7 @@ blocks:
     tr_slope: qtgui.TRIG_SLOPE_POS
     tr_tag: '""'
     type: float
-    update_time: '0.10'
+    update_time: '0.5'
     width1: '1'
     width10: '1'
     width2: '1'
@@ -438,7 +353,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1336, 551]
+    coordinate: [848, 556.0]
     rotation: 0
     state: enabled
 - name: qtgui_time_sink_x_0_0
@@ -496,8 +411,8 @@ blocks:
     marker9: '-1'
     name: IQvT
     nconnections: '2'
-    size: '1024'
-    srate: samp_rate
+    size: '512'
+    srate: '48000'
     stemplot: 'False'
     style1: '1'
     style10: '1'
@@ -516,7 +431,7 @@ blocks:
     tr_slope: qtgui.TRIG_SLOPE_POS
     tr_tag: '""'
     type: float
-    update_time: '0.10'
+    update_time: '0.5'
     width1: '1'
     width10: '1'
     width2: '1'
@@ -535,23 +450,83 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [580, 313]
+    coordinate: [872, 324.0]
     rotation: 0
     state: enabled
+- name: rational_resampler_xxx_0
+  id: rational_resampler_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    decim: '15625'
+    fbw: '0'
+    interp: 384*2
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    taps: '[]'
+    type: ccc
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [320, 308.0]
+    rotation: 0
+    state: true
+- name: soapy_custom_source_0
+  id: soapy_custom_source
+  parameters:
+    affinity: ''
+    agc0: 'False'
+    agc1: 'False'
+    alias: ''
+    antenna0: ANT
+    antenna1: ''
+    bandwidth0: '0'
+    bandwidth1: '0'
+    center_freq0: center_freq
+    center_freq1: '0'
+    comment: ''
+    dc_offset0: '0'
+    dc_offset1: '0'
+    dc_removal0: 'False'
+    dc_removal1: 'True'
+    dev_args: ''
+    driver: harogic
+    freq_correction0: '0'
+    freq_correction1: '0'
+    gain0: '10'
+    gain1: '0'
+    iq_balance0: '0'
+    iq_balance1: '0'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    nchan: '1'
+    samp_rate: samp_rate
+    settings0: ''
+    settings1: ''
+    stream_args: ''
+    tune_args0: ''
+    tune_args1: ''
+    type: fc32
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [64, 316.0]
+    rotation: 0
+    state: true
 
 connections:
-- [analog_agc_xx_0, '0', analog_pll_carriertracking_cc_0, '0']
 - [analog_am_demod_cf_0, '0', blocks_multiply_const_vxx_0, '0']
 - [analog_am_demod_cf_0, '0', qtgui_time_sink_x_0, '0']
-- [analog_pll_carriertracking_cc_0, '0', analog_am_demod_cf_0, '0']
 - [blocks_complex_to_float_0, '0', qtgui_time_sink_x_0_0, '0']
 - [blocks_complex_to_float_0, '1', qtgui_time_sink_x_0_0, '1']
 - [blocks_multiply_const_vxx_0, '0', audio_sink_0, '0']
-- [htra_source_0, '0', blocks_complex_to_float_0, '0']
-- [htra_source_0, '0', low_pass_filter_0, '0']
-- [htra_source_0, '0', qtgui_freq_sink_x_0, '0']
-- [low_pass_filter_0, '0', analog_agc_xx_0, '0']
+- [rational_resampler_xxx_0, '0', analog_am_demod_cf_0, '0']
+- [rational_resampler_xxx_0, '0', blocks_complex_to_float_0, '0']
+- [rational_resampler_xxx_0, '0', qtgui_freq_sink_x_0, '0']
+- [soapy_custom_source_0, '0', rational_resampler_xxx_0, '0']
 
 metadata:
   file_format: 1
-  grc_version: 3.10.7.0

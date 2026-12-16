@@ -1,15 +1,41 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+export LC_ALL=C
 
-printf '%s\n' "Uninstalling only the gr-htra GNU Radio module."
-printf '%s\n' "HTRA API/runtime libraries are NOT removed, whether device-provided or installed from htraapi/lib/."
+SDK_ROOT=/opt/gr-htra
+SDK_MARKER=.gr-htra-sdk-owner
+MANIFEST="$SDK_ROOT/module-install-manifest.txt"
+fail() { printf '[HTRA] ERROR: %s\n' "$*" >&2; exit 1; }
 
-sudo rm -f /usr/local/lib/libgnuradio-htra_device.so*
-sudo rm -rf /usr/local/include/htra_device
-sudo find /usr/local/lib /usr/lib -type f -name 'htra_source.cpython-*.so' -delete 2>/dev/null || true
-sudo rm -f /usr/local/share/gnuradio/grc/blocks/htra_device_htra_source.block.yml
-sudo rm -f /usr/share/gnuradio/grc/blocks/htra_device_htra_source.block.yml
-sudo ldconfig
+# Only remove files installed by this version of the OOT installer.
+if [[ ! -e "$SDK_ROOT" && ! -L "$SDK_ROOT" ]]; then
+    printf '[HTRA] No private SDK installation found. Nothing removed.\n'
+    exit 0
+fi
+[[ -d "$SDK_ROOT" && ! -L "$SDK_ROOT" && -f "$SDK_ROOT/$SDK_MARKER" && ! -L "$SDK_ROOT/$SDK_MARKER" ]] || \
+    fail "$SDK_ROOT is not owned by this installer. Nothing removed."
+[[ "$(cat "$SDK_ROOT/$SDK_MARKER")" == gr-htra-receiver-sdk-v1 ]] || fail "Invalid SDK ownership marker."
+[[ -f "$MANIFEST" && ! -L "$MANIFEST" ]] || fail "Installation manifest missing. Refusing to guess which module files to delete."
 
-printf '%s\n' "gr-htra module removed."
-printf '%s\n' "Support files retained: HTRA API libraries, /usr/local/include/htra_api*.h, /etc/htrausb.conf, and the udev rule."
+# Validate the complete manifest before removing any files.
+mapfile -t paths < "$MANIFEST"
+[[ ${#paths[@]} -gt 0 ]] || fail "Empty module manifest."
+for path in "${paths[@]}"; do
+    [[ "$path" = /* && "$path" != *'/../'* && "$path" != *'/./'* ]] || fail "Unsafe manifest path: $path"
+    case "$path" in
+        */lib/libgnuradio-htra_device.so|*/lib/libgnuradio-htra_device.so.*|\
+        */include/htra_device/api.h|*/include/htra_device/htra_source.h|\
+        */htra_source.cpython-*.so|*/htra_source.so|\
+        */share/gnuradio/grc/blocks/htra_device_htra_source.block.yml) ;;
+        *) fail "Unexpected module manifest entry: $path" ;;
+    esac
+done
+sudo -v
+for path in "${paths[@]}"; do
+    sudo rm -f -- "$path"
+    case "$path" in */include/htra_device/*) sudo rmdir -- "$(dirname "$path")" 2>/dev/null || true ;; esac
+done
+sudo rm -rf -- "$SDK_ROOT"
+sudo ldconfig -X
+printf '%s\n' '[HTRA] GNU Radio module and private SDK removed.' \
+    '[HTRA] System SDKs, USB configuration and calibration files retained.'

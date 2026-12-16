@@ -35,10 +35,10 @@ import signal
 from argparse import ArgumentParser
 from gnuradio.eng_arg import eng_float, intx
 from gnuradio import eng_notation
+from gnuradio import soapy
 from gnuradio.qtgui import Range, RangeWidget
 from PyQt5 import QtCore
 import QAM_epy_block_0 as epy_block_0  # embedded python block
-import htra_source
 
 
 
@@ -83,9 +83,9 @@ class QAM(gr.top_block, Qt.QWidget):
         self.variable_constellation_64qam = variable_constellation_64qam = digital.constellation_calcdist([complex(i, q) for q in (-7,-5,-3,-1,1,3,5,7) for i in (-7,-5,-3,-1,1,3,5,7)], [(((s & 7) ^ ((s & 7)>>1) ^ ((s & 7)>>2)) * 8) |(((s>>3) & 7) ^ (((s>>3) & 7)>>1) ^ (((s>>3) & 7)>>2))for s in range(64)],
         4, 1, digital.constellation.POWER_NORMALIZATION).base()
         self.variable_constellation_16qam = variable_constellation_16qam = digital.constellation_16qam().base()
-        self.symbol_rate = symbol_rate = 250000
-        self.sps = sps = 4
-        self.samp_rate = samp_rate = 125000000
+        self.symbol_rate = symbol_rate = 0.5e6
+        self.sps = sps = 2
+        self.samp_rate = samp_rate = 7812500/8
         self.reference_level = reference_level = 0
         self.excess_bw = excess_bw = 0.35
         self.decimate_factor = decimate_factor = 64
@@ -94,30 +94,48 @@ class QAM(gr.top_block, Qt.QWidget):
         ##################################################
         # Blocks
         ##################################################
-        self._samp_rate_range = Range(110000000, 130000000, 1, 125000000, 200)
+        self._samp_rate_range = Range(976562, 62500000, 1, 7812500/8, 200)
         self._samp_rate_win = RangeWidget(self._samp_rate_range, self.set_samp_rate, "Samp_rate", "counter_slider", float, QtCore.Qt.Horizontal)
         self.top_layout.addWidget(self._samp_rate_win)
-        self._reference_level_range = Range(-50, 23, 1, 0, 200)
-        self._reference_level_win = RangeWidget(self._reference_level_range, self.set_reference_level, "Reference_Level", "counter_slider", float, QtCore.Qt.Horizontal)
-        self.top_layout.addWidget(self._reference_level_win)
         self._center_freq_range = Range(9000, 6300000000, 100, 1000000000, 200)
         self._center_freq_win = RangeWidget(self._center_freq_range, self.set_center_freq, "Center_Frequency", "counter_slider", float, QtCore.Qt.Horizontal)
         self.top_layout.addWidget(self._center_freq_win)
+        self.soapy_custom_source_0 = None
+        dev = 'driver=' + 'harogic'
+        stream_args = ''
+        tune_args = ['']
+        settings = ['']
+        self.soapy_custom_source_0 = soapy.source(dev, "fc32",
+                                  1, '',
+                                  stream_args, tune_args, settings)
+        self.soapy_custom_source_0.set_sample_rate(0, samp_rate)
+        self.soapy_custom_source_0.set_bandwidth(0, 0)
+        self.soapy_custom_source_0.set_antenna(0, 'ANT')
+        self.soapy_custom_source_0.set_frequency(0, center_freq)
+        self.soapy_custom_source_0.set_frequency_correction(0, 0)
+        self.soapy_custom_source_0.set_gain_mode(0, False)
+        self.soapy_custom_source_0.set_gain(0, 5)
+        self.soapy_custom_source_0.set_dc_offset_mode(0, False)
+        self.soapy_custom_source_0.set_dc_offset(0, 0)
+        self.soapy_custom_source_0.set_iq_balance(0, 0)
         self.root_raised_cosine_filter_0_0_1 = filter.fir_filter_ccf(
             1,
             firdes.root_raised_cosine(
                 1,
-                symbol_rate*4,
+                symbol_rate*sps,
                 symbol_rate,
                 excess_bw,
-                11*sps*3))
+                22))
+        self._reference_level_range = Range(-50, 23, 1, 0, 200)
+        self._reference_level_win = RangeWidget(self._reference_level_range, self.set_reference_level, "Reference_Level", "counter_slider", float, QtCore.Qt.Horizontal)
+        self.top_layout.addWidget(self._reference_level_win)
         self.rational_resampler_xxx_0_0_1 = filter.rational_resampler_ccc(
-                interpolation=4*symbol_rate*decimate_factor,
-                decimation=samp_rate,
+                interpolation=128,
+                decimation=125,
                 taps=[],
                 fractional_bw=0.4)
         self.qtgui_time_sink_x_0 = qtgui.time_sink_f(
-            1024, #size
+            256, #size
             samp_rate, #samp_rate
             'IQvT', #name
             2, #number of inputs
@@ -169,16 +187,16 @@ class QAM(gr.top_block, Qt.QWidget):
         for c in range(0, 1):
             self.top_grid_layout.setColumnStretch(c, 1)
         self.qtgui_freq_sink_x_0 = qtgui.freq_sink_c(
-            512, #size
+            2048, #size
             window.WIN_BLACKMAN_hARRIS, #wintype
             center_freq, #fc
-            samp_rate/decimate_factor, #bw
+            10000000, #bw
             'Spectrum', #name
             1,
             None # parent
         )
-        self.qtgui_freq_sink_x_0.set_update_time(0.10)
-        self.qtgui_freq_sink_x_0.set_y_axis(-140, 10)
+        self.qtgui_freq_sink_x_0.set_update_time(0.2)
+        self.qtgui_freq_sink_x_0.set_y_axis(-160, 10)
         self.qtgui_freq_sink_x_0.set_y_label('Power', 'dBm')
         self.qtgui_freq_sink_x_0.set_trigger_mode(qtgui.TRIG_MODE_FREE, 0.0, 0, "")
         self.qtgui_freq_sink_x_0.enable_autoscale(False)
@@ -216,7 +234,7 @@ class QAM(gr.top_block, Qt.QWidget):
         for c in range(0, 2):
             self.top_grid_layout.setColumnStretch(c, 1)
         self.qtgui_const_sink_x_0_1_0_0_0 = qtgui.const_sink_c(
-            1024, #size
+            256, #size
             'Constellation', #name
             1, #number of inputs
             None # parent
@@ -261,40 +279,39 @@ class QAM(gr.top_block, Qt.QWidget):
             self.top_grid_layout.setRowStretch(r, 1)
         for c in range(1, 2):
             self.top_grid_layout.setColumnStretch(c, 1)
-        self.htra_source_0_0_1 = htra_source.htra_source("USB",0,"'192.168.1.100'",center_freq, samp_rate, htra_source.DecimationFactor.DECIM_64, reference_level,"Complex16bit")
-        self.epy_block_0 = epy_block_0.OptimizedDDPLL(Loop_BandWidth=0.0628*0.5, Damping_Factor=1, Constellation_Object=variable_constellation_16qam)
-        self.digital_symbol_sync_xx_0_1_0 = digital.symbol_sync_cc(
+        self.epy_block_0 = epy_block_0.OptimizedDDPLL(Loop_BandWidth=0.0314, Damping_Factor=1, Constellation_Object=variable_constellation_16qam)
+        self.digital_symbol_sync_xx_0 = digital.symbol_sync_cc(
             digital.TED_GARDNER,
             sps,
-            0.0628*0.1,
-            1,
+            0.00628,
+            0.707,
             1.0,
             1.5,
             1,
-            variable_constellation_16qam,
+            digital.constellation_bpsk().base(),
             digital.IR_PFB_NO_MF,
             128,
             [])
         self.blocks_skiphead_0 = blocks.skiphead(gr.sizeof_gr_complex*1, 100000)
         self.blocks_complex_to_float_0 = blocks.complex_to_float(1)
-        self.analog_agc2_xx_0_0_1 = analog.agc2_cc(1e-2, 1e-3, 1.0, 1.0)
+        self.analog_agc2_xx_0_0_1 = analog.agc2_cc(0.001, 0.0001, 1.0, 1.0)
         self.analog_agc2_xx_0_0_1.set_max_gain(65536)
 
 
         ##################################################
         # Connections
         ##################################################
-        self.connect((self.analog_agc2_xx_0_0_1, 0), (self.digital_symbol_sync_xx_0_1_0, 0))
+        self.connect((self.analog_agc2_xx_0_0_1, 0), (self.digital_symbol_sync_xx_0, 0))
         self.connect((self.blocks_complex_to_float_0, 0), (self.qtgui_time_sink_x_0, 0))
         self.connect((self.blocks_complex_to_float_0, 1), (self.qtgui_time_sink_x_0, 1))
         self.connect((self.blocks_skiphead_0, 0), (self.epy_block_0, 0))
-        self.connect((self.digital_symbol_sync_xx_0_1_0, 0), (self.blocks_skiphead_0, 0))
+        self.connect((self.digital_symbol_sync_xx_0, 0), (self.blocks_skiphead_0, 0))
         self.connect((self.epy_block_0, 0), (self.qtgui_const_sink_x_0_1_0_0_0, 0))
-        self.connect((self.htra_source_0_0_1, 0), (self.blocks_complex_to_float_0, 0))
-        self.connect((self.htra_source_0_0_1, 0), (self.qtgui_freq_sink_x_0, 0))
-        self.connect((self.htra_source_0_0_1, 0), (self.rational_resampler_xxx_0_0_1, 0))
         self.connect((self.rational_resampler_xxx_0_0_1, 0), (self.root_raised_cosine_filter_0_0_1, 0))
         self.connect((self.root_raised_cosine_filter_0_0_1, 0), (self.analog_agc2_xx_0_0_1, 0))
+        self.connect((self.soapy_custom_source_0, 0), (self.blocks_complex_to_float_0, 0))
+        self.connect((self.soapy_custom_source_0, 0), (self.qtgui_freq_sink_x_0, 0))
+        self.connect((self.soapy_custom_source_0, 0), (self.rational_resampler_xxx_0_0_1, 0))
 
 
     def closeEvent(self, event):
@@ -323,22 +340,20 @@ class QAM(gr.top_block, Qt.QWidget):
 
     def set_symbol_rate(self, symbol_rate):
         self.symbol_rate = symbol_rate
-        self.root_raised_cosine_filter_0_0_1.set_taps(firdes.root_raised_cosine(1, self.symbol_rate*4, self.symbol_rate, self.excess_bw, 11*self.sps*3))
+        self.root_raised_cosine_filter_0_0_1.set_taps(firdes.root_raised_cosine(1, self.symbol_rate*self.sps, self.symbol_rate, self.excess_bw, 22))
 
     def get_sps(self):
         return self.sps
 
     def set_sps(self, sps):
         self.sps = sps
-        self.root_raised_cosine_filter_0_0_1.set_taps(firdes.root_raised_cosine(1, self.symbol_rate*4, self.symbol_rate, self.excess_bw, 11*self.sps*3))
+        self.root_raised_cosine_filter_0_0_1.set_taps(firdes.root_raised_cosine(1, self.symbol_rate*self.sps, self.symbol_rate, self.excess_bw, 22))
 
     def get_samp_rate(self):
         return self.samp_rate
 
     def set_samp_rate(self, samp_rate):
         self.samp_rate = samp_rate
-        self.htra_source_0_0_1.set_sample_rate(self.samp_rate)
-        self.qtgui_freq_sink_x_0.set_frequency_range(self.center_freq, self.samp_rate/self.decimate_factor)
         self.qtgui_time_sink_x_0.set_samp_rate(self.samp_rate)
 
     def get_reference_level(self):
@@ -346,29 +361,27 @@ class QAM(gr.top_block, Qt.QWidget):
 
     def set_reference_level(self, reference_level):
         self.reference_level = reference_level
-        self.htra_source_0_0_1.set_ref_level(self.reference_level)
 
     def get_excess_bw(self):
         return self.excess_bw
 
     def set_excess_bw(self, excess_bw):
         self.excess_bw = excess_bw
-        self.root_raised_cosine_filter_0_0_1.set_taps(firdes.root_raised_cosine(1, self.symbol_rate*4, self.symbol_rate, self.excess_bw, 11*self.sps*3))
+        self.root_raised_cosine_filter_0_0_1.set_taps(firdes.root_raised_cosine(1, self.symbol_rate*self.sps, self.symbol_rate, self.excess_bw, 22))
 
     def get_decimate_factor(self):
         return self.decimate_factor
 
     def set_decimate_factor(self, decimate_factor):
         self.decimate_factor = decimate_factor
-        self.qtgui_freq_sink_x_0.set_frequency_range(self.center_freq, self.samp_rate/self.decimate_factor)
 
     def get_center_freq(self):
         return self.center_freq
 
     def set_center_freq(self, center_freq):
         self.center_freq = center_freq
-        self.htra_source_0_0_1.set_center_freq(self.center_freq)
-        self.qtgui_freq_sink_x_0.set_frequency_range(self.center_freq, self.samp_rate/self.decimate_factor)
+        self.qtgui_freq_sink_x_0.set_frequency_range(self.center_freq, 10000000)
+        self.soapy_custom_source_0.set_frequency(0, self.center_freq)
 
 
 

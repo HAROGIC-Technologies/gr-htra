@@ -96,7 +96,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [538, 12]
+    coordinate: [552, 12.0]
     rotation: 0
     state: true
 - name: samp_rate
@@ -108,10 +108,10 @@ blocks:
     min_len: '200'
     orient: QtCore.Qt.Horizontal
     rangeType: float
-    start: '110000000'
+    start: '976562'
     step: '1'
-    stop: '130000000'
-    value: '125000000'
+    stop: '62500000'
+    value: 7812500/8
     widget: counter_slider
   states:
     bus_sink: false
@@ -124,7 +124,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '4'
+    value: '2'
   states:
     bus_sink: false
     bus_source: false
@@ -136,7 +136,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '250000'
+    value: 0.5e6
   states:
     bus_sink: false
     bus_source: false
@@ -189,9 +189,9 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    attack_rate: 1e-2
+    attack_rate: '0.001'
     comment: ''
-    decay_rate: 1e-3
+    decay_rate: '0.0001'
     gain: '1.0'
     max_gain: '65536'
     maxoutbuf: '0'
@@ -202,7 +202,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [813, 375]
+    coordinate: [752, 372.0]
     rotation: 0
     state: enabled
 - name: blocks_complex_to_float_0
@@ -218,7 +218,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [305, 158]
+    coordinate: [344, 152.0]
     rotation: 0
     state: enabled
 - name: blocks_skiphead_0
@@ -236,18 +236,18 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1385, 224]
+    coordinate: [816, 228.0]
     rotation: 0
-    state: true
-- name: digital_symbol_sync_xx_0_1_0
+    state: enabled
+- name: digital_symbol_sync_xx_0
   id: digital_symbol_sync_xx
   parameters:
     affinity: ''
     alias: ''
     comment: ''
-    constellation: variable_constellation_16qam
-    damping: '1'
-    loop_bw: 0.0628*0.1
+    constellation: digital.constellation_bpsk().base()
+    damping: '0.707'
+    loop_bw: '0.00628'
     max_dev: '1.5'
     maxoutbuf: '0'
     minoutbuf: '0'
@@ -263,15 +263,42 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [989, 343]
+    coordinate: [928, 348.0]
     rotation: 0
-    state: enabled
+    state: true
+- name: digital_symbol_sync_xx_0_1_0
+  id: digital_symbol_sync_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    constellation: variable_constellation_16qam
+    damping: '0.707'
+    loop_bw: 0.0628*0.1
+    max_dev: '1.5'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    nfilters: '128'
+    osps: '1'
+    pfb_mf_taps: '[]'
+    resamp_type: digital.IR_PFB_MF
+    sps: sps
+    ted_gain: '1.0'
+    ted_type: digital.TED_GARDNER
+    type: cc
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1032, 644.0]
+    rotation: 0
+    state: disabled
 - name: epy_block_0
   id: epy_block
   parameters:
     Constellation_Object: variable_constellation_16qam
     Damping_Factor: '1'
-    Loop_BandWidth: 0.0628*0.5
+    Loop_BandWidth: '0.0314'
     _source_code: "import numpy as np\nfrom gnuradio import gr, digital\n\nclass OptimizedDDPLL(gr.sync_block):\n\
       \    def __init__(self, Loop_BandWidth=0.01, Damping_Factor=1, Constellation_Object=digital.bpsk_constellation()):\n\
       \        gr.sync_block.__init__(\n            self,\n            name='DDPLL',\n\
@@ -312,35 +339,12 @@ blocks:
   states:
     _io_cache: ('DDPLL', 'OptimizedDDPLL', [('Loop_BandWidth', '0.01'), ('Damping_Factor',
       '1'), ('Constellation_Object', '<gnuradio.digital.digital_python.constellation_bpsk
-      object at 0x797e64f0aeb0>')], [('0', 'complex', 1)], [('0', 'complex', 1)],
+      object at 0x7aff69796b30>')], [('0', 'complex', 1)], [('0', 'complex', 1)],
       '', ['Constellation_Object', 'Damping_Factor', 'Loop_BandWidth'])
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1581, 208]
-    rotation: 0
-    state: enabled
-- name: htra_source_0_0_1
-  id: htra_source
-  parameters:
-    affinity: ''
-    alias: ''
-    center_freq: center_freq
-    comment: ''
-    data_format: Complex16bit
-    decim_factor: DECIM_64
-    device_ip: 192.168.1.100
-    device_num: '0'
-    device_type: USB
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    ref_level: reference_level
-    sample_rate: samp_rate
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [16, 236.0]
+    coordinate: [976, 212.0]
     rotation: 0
     state: enabled
 - name: qtgui_const_sink_x_0_1_0_0_0
@@ -396,7 +400,7 @@ blocks:
     marker9: '0'
     name: Constellation
     nconnections: '1'
-    size: '1024'
+    size: '256'
     style1: '0'
     style10: '0'
     style2: '0'
@@ -432,7 +436,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1866, 202]
+    coordinate: [1224, 212.0]
     rotation: 0
     state: enabled
 - name: qtgui_freq_sink_x_0
@@ -453,7 +457,7 @@ blocks:
     autoscale: 'False'
     average: '1.0'
     axislabels: 'True'
-    bw: samp_rate/decimate_factor
+    bw: '10000000'
     color1: '"blue"'
     color10: '"dark blue"'
     color2: '"red"'
@@ -467,7 +471,7 @@ blocks:
     comment: ''
     ctrlpanel: 'False'
     fc: center_freq
-    fftsize: '512'
+    fftsize: '2048'
     freqhalf: 'True'
     grid: 'False'
     gui_hint: 1,0,1,2
@@ -495,7 +499,7 @@ blocks:
     tr_tag: '""'
     type: complex
     units: dBm
-    update_time: '0.10'
+    update_time: '0.2'
     width1: '1'
     width10: '1'
     width2: '1'
@@ -508,12 +512,12 @@ blocks:
     width9: '1'
     wintype: window.WIN_BLACKMAN_hARRIS
     ymax: '10'
-    ymin: '-140'
+    ymin: '-160'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [293, 246]
+    coordinate: [368, 236.0]
     rotation: 0
     state: enabled
 - name: qtgui_time_sink_x_0
@@ -571,7 +575,7 @@ blocks:
     marker9: '-1'
     name: IQvT
     nconnections: '2'
-    size: '1024'
+    size: '256'
     srate: samp_rate
     stemplot: 'False'
     style1: '1'
@@ -610,7 +614,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [540, 146]
+    coordinate: [568, 140.0]
     rotation: 0
     state: enabled
 - name: rational_resampler_xxx_0_0_1
@@ -619,9 +623,9 @@ blocks:
     affinity: ''
     alias: ''
     comment: ''
-    decim: samp_rate
+    decim: '125'
     fbw: '0.4'
-    interp: 4*symbol_rate*decimate_factor
+    interp: '128'
     maxoutbuf: '0'
     minoutbuf: '0'
     taps: '[]'
@@ -630,7 +634,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [285, 391]
+    coordinate: [328, 380.0]
     rotation: 0
     state: enabled
 - name: root_raised_cosine_filter_0_0_1
@@ -645,31 +649,73 @@ blocks:
     interp: '1'
     maxoutbuf: '0'
     minoutbuf: '0'
-    ntaps: 11*sps*3
-    samp_rate: symbol_rate*4
+    ntaps: '22'
+    samp_rate: symbol_rate*sps
     sym_rate: symbol_rate
     type: fir_filter_ccf
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [533, 367]
+    coordinate: [520, 364.0]
     rotation: 0
     state: enabled
+- name: soapy_custom_source_0
+  id: soapy_custom_source
+  parameters:
+    affinity: ''
+    agc0: 'False'
+    agc1: 'False'
+    alias: ''
+    antenna0: ANT
+    antenna1: ''
+    bandwidth0: '0'
+    bandwidth1: '0'
+    center_freq0: center_freq
+    center_freq1: '0'
+    comment: ''
+    dc_offset0: '0'
+    dc_offset1: '0'
+    dc_removal0: 'False'
+    dc_removal1: 'True'
+    dev_args: ''
+    driver: harogic
+    freq_correction0: '0'
+    freq_correction1: '0'
+    gain0: '5'
+    gain1: '0'
+    iq_balance0: '0'
+    iq_balance1: '0'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    nchan: '1'
+    samp_rate: samp_rate
+    settings0: ''
+    settings1: ''
+    stream_args: ''
+    tune_args0: ''
+    tune_args1: ''
+    type: fc32
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [88, 244.0]
+    rotation: 0
+    state: true
 
 connections:
-- [analog_agc2_xx_0_0_1, '0', digital_symbol_sync_xx_0_1_0, '0']
+- [analog_agc2_xx_0_0_1, '0', digital_symbol_sync_xx_0, '0']
 - [blocks_complex_to_float_0, '0', qtgui_time_sink_x_0, '0']
 - [blocks_complex_to_float_0, '1', qtgui_time_sink_x_0, '1']
 - [blocks_skiphead_0, '0', epy_block_0, '0']
-- [digital_symbol_sync_xx_0_1_0, '0', blocks_skiphead_0, '0']
+- [digital_symbol_sync_xx_0, '0', blocks_skiphead_0, '0']
 - [epy_block_0, '0', qtgui_const_sink_x_0_1_0_0_0, '0']
-- [htra_source_0_0_1, '0', blocks_complex_to_float_0, '0']
-- [htra_source_0_0_1, '0', qtgui_freq_sink_x_0, '0']
-- [htra_source_0_0_1, '0', rational_resampler_xxx_0_0_1, '0']
 - [rational_resampler_xxx_0_0_1, '0', root_raised_cosine_filter_0_0_1, '0']
 - [root_raised_cosine_filter_0_0_1, '0', analog_agc2_xx_0_0_1, '0']
+- [soapy_custom_source_0, '0', blocks_complex_to_float_0, '0']
+- [soapy_custom_source_0, '0', qtgui_freq_sink_x_0, '0']
+- [soapy_custom_source_0, '0', rational_resampler_xxx_0_0_1, '0']
 
 metadata:
   file_format: 1
-  grc_version: 3.10.7.0
